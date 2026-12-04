@@ -14,8 +14,8 @@ It's free, has no ads, needs no account, and sends your diary nowhere.
 - **Search.** Looks through your own foods first, then a built-in list of about 8,000 everyday foods.
 - **Amounts in everyday words.** "My small bowl", a few bites, ¼, ½, 1½, or grams.
 - **Add to it.** Put maple syrup on pancakes or almond butter on toast without changing the saved food. Toppings like salsa, cheese or Greek yogurt are one tap.
-- **Smoothie builder.** Pick a fruit, a liquid, a protein powder and extras. Your last smoothie is ticked to start.
-- **Browse food ideas.** A starter list of about 60 common foods and simple dishes. Tick the ones you eat to add them to your menu. Foods that bring a lot of calories or protein per serving are marked.
+- **Build a meal.** Builders for smoothies, pasta bowls, rice bowls, sandwiches and wraps, tacos, plates (a main, a side and a veg), oatmeal or cereal, pizza and yogurt parfaits. Your last choices are ticked to start, and a combination you have often can be saved as a one-tap menu button.
+- **Browse food ideas.** A starter list of about 80 common foods and simple dishes. Tick the ones you eat to add them to your menu. Foods that bring a lot of calories or protein per serving are marked.
 - **Quick boost.** Suggests three grab-and-go foods from your menu when you're behind for the time of day. It stays folded otherwise, and can be switched off.
 
 **Seeing where you are**
