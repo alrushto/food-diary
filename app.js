@@ -7,7 +7,7 @@ const DESIGN = {
   show: { quickBoost: true, todaySoFar: true, moreNumbers: true, undoMessage: true, backupReminder: true }
 };
 const QUICK_NOTES = ['Liked it', 'Thickened output'];
-const GROUPS = ['Build a meal', 'Meals', 'Sides and staples', 'Breads and baking', 'Snacks', 'Cheese and dairy', 'Protein', 'Fruit', 'Add-ons', 'Other'];
+const GROUPS = ['Build a meal', 'Meals', 'Takeout', 'Sides and staples', 'Breads and baking', 'Snacks', 'Cheese and dairy', 'Protein', 'Fruit', 'Add-ons', 'Other'];
 const groupOf = f => GROUPS.includes(f.group) ? f.group : 'Other';
 // how often each food was logged (on its own or added to something) in the last 30 days
 function useCounts(days = 30) { const since = addDays(todayStr(), -days), c = {}; S.log.forEach(e => { if (e.date < since) return; allParts(e).forEach(p => { if (p.foodId) c[p.foodId] = (c[p.foodId] || 0) + 1; }); }); return c; }
@@ -146,7 +146,7 @@ function render() {
     if (!showHead) return tiles;
     if (!open) return `<button class="gh" data-grp="${esc(g)}" aria-expanded="false"><span>${esc(g)} <small>${L.length}</small></span><span class="chev" aria-hidden="true">Open ⌄</span></button>`;
     return `<div class="grp"><button class="gh" data-grp="${esc(g)}" aria-expanded="true"><span>${esc(g)} <small>${L.length}</small></span><span class="chev">Close ⌃</span></button>${tiles}${L.length > 4 ? `<button class="gclose" data-grp="${esc(g)}">Close ${esc(g)} ⌃</button>` : ''}</div>`; }).join('');
-  h += `<div class="mn" style="margin-top:var(--gap)"><button class="tile add" data-a="newFood">+ New food for my menu</button><button class="tile add" data-a="browse">Browse food ideas</button></div>`;
+  h += `<div class="mn" style="margin-top:var(--gap)"><button class="tile add" data-a="newFood">+ New food<small>type in your own</small></button><button class="tile add" data-a="browse">Browse food ideas<small>80+ common foods</small></button></div>`;
   if (trackOn('drinks')) h += drinksCard(day);
   h += '</div>';
   { const br = D.show.quickBoost && !S.boostOff && isToday ? boostRow(tg, t) : ''; if (br) h += `<div class="zone z3" aria-label="Quick boost">${br}</div>`; }
@@ -381,12 +381,80 @@ const STARTER_MORE = [
   ['Cinnamon buns, frosted (includes honey buns)', 'Breads and baking', '1 bun', 65], ['Croissants, butter', 'Breads and baking', '1 medium croissant', 57], ['Bread, white, commercially prepared, toasted', 'Breads and baking', '1 slice', 25],
   ['Snacks, rice cakes, brown rice, plain, unsalted', 'Snacks', '1 rice cake (like Quaker plain)', 9]];
 
+// takeout and restaurant dishes: plain names, a regular portion, and search words (tags) so close matches are found
+const TAKEOUT = [
+  {"g": "Takeout", "est": true, "name": "General Tso's chicken", "label": "half an order (about 1½ cups)", "cal": 788, "pro": 34.4, "fat": 44, "sod": 1161, "pot": 537, "tags": "chinese chicken", "source": "USDA food list (\"Restaurant, Chinese, general tso's chicken\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Sweet and sour chicken", "label": "half an order", "cal": 882, "pro": 35.7, "fat": 45, "sod": 868, "pot": 558, "tags": "chinese chicken balls", "source": "USDA food list (\"Restaurant, Chinese, sweet and sour chicken\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Orange chicken", "label": "half an order", "cal": 849, "pro": 46.9, "fat": 41, "sod": 1792, "pot": 677, "tags": "chinese chicken", "source": "USDA food list (\"Restaurant, Chinese, orange chicken\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Sesame chicken", "label": "half an order", "cal": 803, "pro": 39.3, "fat": 39, "sod": 1321, "pot": 559, "tags": "chinese chicken", "source": "USDA food list (\"Restaurant, Chinese, sesame chicken\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Lemon chicken", "label": "half an order", "cal": 786, "pro": 37.0, "fat": 42, "sod": 786, "pot": 502, "tags": "chinese chicken", "source": "USDA food list (\"Restaurant, Chinese, lemon chicken\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Kung pao chicken", "label": "half an order", "cal": 390, "pro": 29.5, "fat": 21, "sod": 1214, "pot": 658, "tags": "chinese chicken peanut", "source": "USDA food list (\"Restaurant, Chinese, kung pao chicken\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Beef and broccoli", "label": "half an order", "cal": 301, "pro": 20.3, "fat": 15, "sod": 1174, "pot": 585, "tags": "chinese beef vegetables", "source": "USDA food list (\"Restaurant, Chinese, beef and vegetables\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Chicken chow mein", "label": "half an order", "cal": 257, "pro": 20.4, "fat": 8, "sod": 939, "pot": 374, "tags": "chinese noodles noodle", "source": "USDA food list (\"Restaurant, Chinese, chicken chow mein\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Vegetable lo mein", "label": "2 cups", "cal": 329, "pro": 13.0, "fat": 6, "sod": 1170, "pot": 286, "tags": "chinese noodles noodle", "source": "USDA food list (\"Restaurant, Chinese, vegetable lo mein, without meat\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Egg roll", "label": "1 roll", "cal": 222, "pro": 7.4, "fat": 11, "sod": 417, "pot": 147, "tags": "chinese spring roll", "source": "USDA food list (\"Restaurant, Chinese, egg rolls, assorted\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Chicken fried rice", "label": "2 cups", "cal": 571, "pro": 28.8, "fat": 10, "sod": 1102, "pot": 354, "tags": "chinese rice", "source": "Estimate built from USDA parts: 2 cups restaurant fried rice plus 2 oz chicken. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Chicken balls with sweet and sour sauce", "label": "6 balls with sauce", "cal": 520, "pro": 18, "tags": "chinese chicken sweet sour", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Honey garlic spare ribs", "label": "1 order (about 8 small ribs)", "cal": 700, "pro": 35, "tags": "chinese pork ribs", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Wonton soup", "label": "1 large bowl", "cal": 300, "pro": 18, "tags": "chinese soup dumpling", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Pad thai with chicken", "label": "1 takeout container (about 2½ cups)", "cal": 900, "pro": 40, "tags": "thai noodles noodle rice", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Pad thai with beef", "label": "1 takeout container (about 2½ cups)", "cal": 950, "pro": 42, "tags": "thai noodles noodle rice", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Pad thai with shrimp", "label": "1 takeout container (about 2½ cups)", "cal": 850, "pro": 35, "tags": "thai noodles noodle rice", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Pad thai with tofu", "label": "1 takeout container (about 2½ cups)", "cal": 850, "pro": 28, "tags": "thai noodles noodle rice vegetarian", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Drunken noodles with beef", "label": "1 takeout container", "cal": 900, "pro": 40, "tags": "thai noodles noodle pad kee mao", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Thai curry with chicken and rice", "label": "1 container curry and 1 cup rice", "cal": 850, "pro": 36, "tags": "thai red green curry", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Thai basil chicken with rice", "label": "1 plate", "cal": 700, "pro": 38, "tags": "thai", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Pho with beef", "label": "1 large bowl", "cal": 550, "pro": 35, "tags": "vietnamese noodle noodles soup", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Ramen with pork", "label": "1 restaurant bowl", "cal": 900, "pro": 35, "tags": "japanese noodle noodles soup", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Teriyaki chicken with rice", "label": "1 plate", "cal": 750, "pro": 42, "tags": "japanese rice bowl", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Bibimbap", "label": "1 bowl", "cal": 700, "pro": 30, "tags": "korean rice bowl beef egg", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Sushi, California roll", "label": "8 pieces", "cal": 290, "pro": 9, "tags": "japanese crab", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Sushi, spicy salmon roll", "label": "8 pieces", "cal": 380, "pro": 18, "tags": "japanese fish", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Sushi, shrimp tempura roll", "label": "8 pieces", "cal": 500, "pro": 14, "tags": "japanese", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Butter chicken with rice", "label": "1 container and 1 cup rice", "cal": 800, "pro": 36, "tags": "indian curry", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chicken tikka masala with rice", "label": "1 container and 1 cup rice", "cal": 820, "pro": 40, "tags": "indian curry", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chana masala with rice", "label": "1 container and 1 cup rice", "cal": 600, "pro": 18, "tags": "indian curry chickpea vegetarian", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Naan", "label": "1 piece", "cal": 260, "pro": 9, "tags": "indian bread", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Samosa", "label": "1 samosa", "cal": 250, "pro": 5, "tags": "indian", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chicken shawarma wrap", "label": "1 wrap", "cal": 650, "pro": 38, "tags": "middle eastern pita garlic", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chicken shawarma plate", "label": "1 plate (rice, salad, garlic sauce)", "cal": 900, "pro": 52, "tags": "middle eastern", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Falafel wrap", "label": "1 wrap", "cal": 600, "pro": 18, "tags": "middle eastern vegetarian pita", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chicken souvlaki plate", "label": "1 plate (rice, potatoes, salad)", "cal": 950, "pro": 55, "tags": "greek", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Greek salad", "label": "1 side salad", "cal": 300, "pro": 7, "tags": "greek feta", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Donair (Halifax style)", "label": "1 medium donair", "cal": 750, "pro": 36, "tags": "nova scotia doner kebab gyro beef", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Donair sauce", "label": "2 tbsp", "cal": 110, "pro": 2, "tags": "nova scotia sweet garlic", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Garlic fingers", "label": "half of a 12-inch order", "cal": 650, "pro": 25, "tags": "nova scotia garlic bread cheesy pizza", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Pizza, donair", "label": "1 large slice", "cal": 330, "pro": 15, "tags": "nova scotia", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Poutine", "label": "1 regular", "cal": 740, "pro": 22, "tags": "fries gravy cheese curds canadian", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Fish and chips", "label": "1 piece of fish and fries", "cal": 986, "pro": 36.4, "fat": 48, "sod": 1875, "pot": 1493, "tags": "fish haddock fries", "source": "Estimate built from USDA parts: 1 battered fish fillet and a regular order of fries. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Seafood chowder", "label": "1 bowl", "cal": 420, "pro": 22, "tags": "soup fish nova scotia", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Lobster roll", "label": "1 roll", "cal": 450, "pro": 26, "tags": "nova scotia seafood sandwich", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chicken fingers and fries", "label": "3 fingers and fries", "cal": 899, "pro": 31.4, "fat": 46, "sod": 1687, "pot": 1363, "tags": "chicken tenders strips", "source": "Estimate built from USDA parts: 3 restaurant chicken tenders and a regular order of fries. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "French fries", "label": "1 regular order", "cal": 491, "pro": 5.9, "fat": 24, "sod": 607, "pot": 926, "tags": "chips fries", "source": "USDA food list (\"Restaurant, family style, french fries\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Cheeseburger", "label": "1 single burger", "cal": 343, "pro": 17.1, "fat": 16, "sod": 798, "pot": 234, "tags": "burger hamburger", "source": "USDA food list (\"Fast foods, cheeseburger; single, regular patty, with condiments\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Crispy chicken burger", "label": "1 burger", "cal": 550, "pro": 25, "tags": "chicken sandwich", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chicken wings", "label": "10 wings with sauce", "cal": 950, "pro": 80, "tags": "wings pub", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Mozzarella sticks", "label": "4 sticks", "cal": 403, "pro": 18.3, "fat": 23, "sod": 1068, "pot": 134, "tags": "cheese pub", "source": "USDA food list (\"Restaurant, family style, fried mozzarella sticks\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Breakfast sandwich", "label": "1 (egg, cheese and sausage)", "cal": 470, "pro": 21, "tags": "egg muffin breakfast", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Bagel with cream cheese", "label": "1 bagel", "cal": 390, "pro": 12, "tags": "breakfast", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chicken caesar wrap", "label": "1 wrap", "cal": 600, "pro": 33, "tags": "chicken caesar salad", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Chicken caesar salad", "label": "1 meal-size salad", "cal": 500, "pro": 35, "tags": "salad", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Burrito bowl with chicken", "label": "1 bowl", "cal": 700, "pro": 45, "tags": "mexican rice beans", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
+  {"g": "Takeout", "est": true, "name": "Sub, turkey (6 inch)", "label": "6-inch sub", "cal": 270, "pro": 16.8, "fat": 4, "sod": 583, "pot": 466, "tags": "sandwich", "source": "USDA food list (\"Fast foods, submarine sandwich, turkey breast on white bread with lettuce and tomato\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Sub, meatball (6 inch)", "label": "6-inch sub", "cal": 458, "pro": 20.4, "fat": 18, "sod": 913, "pot": 575, "tags": "sandwich", "source": "USDA food list (\"Fast foods, submarine sandwich, meatball marinara on white bread\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Sub, steak and cheese (6 inch)", "label": "6-inch sub", "cal": 368, "pro": 24.7, "fat": 11, "sod": 892, "pot": 368, "tags": "sandwich philly", "source": "USDA food list (\"Fast foods, submarine sandwich, steak and cheese on white bread with cheese, lettuce and tomato\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Spaghetti with meat sauce (restaurant)", "label": "1 restaurant plate", "cal": 670, "pro": 32.1, "fat": 20, "sod": 1274, "pot": 953, "tags": "pasta italian bolognese", "source": "USDA food list (\"Restaurant, Italian, spaghetti with meat sauce\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Lasagna (restaurant)", "label": "1 restaurant piece", "cal": 845, "pro": 49.5, "fat": 49, "sod": 2130, "pot": 1165, "tags": "pasta italian", "source": "USDA food list (\"Restaurant, Italian, lasagna with meat\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Chicken parmesan (no pasta)", "label": "1 piece", "cal": 614, "pro": 48.7, "fat": 32, "sod": 1613, "pot": 882, "tags": "italian chicken parm", "source": "USDA food list (\"Restaurant, Italian, chicken parmesan without pasta\"), scaled to this portion. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Fettuccine alfredo (restaurant)", "label": "1 restaurant plate", "cal": 1200, "pro": 30, "tags": "pasta italian cream", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."}];
+const TAKE_SIZES = [{ name: 'a smaller portion (about ⅔)', mult: 0.67 }, { name: 'a bigger portion (about 1½×)', mult: 1.5 }];
+
 // one tidy shape for every idea, whatever kind it is
 function ideaItems() {
-  return STARTER.concat(STARTER_MORE).map((e, k) => {
+  return STARTER.concat(STARTER_MORE, TAKEOUT).map((e, k) => {
     if (Array.isArray(e)) { const [nm, g, label, gr] = e, i = LIST.foods.findIndex(x => x[0] === nm); if (i < 0) return null; const x = LIST.foods[i];
       return { k, kind: 'list', i, g, label, gr, name: LISTP[i], cal: x[1] * gr / 100, pro: x[2] * gr / 100, own: S.foods.find(f => f.src === 'usda' && f.srcName === nm && !f.once && !f.removed) }; }
-    let o = { k, kind: 'own', g: e.g, label: e.label, name: e.name, est: !!e.est };
+    let o = { k, kind: 'own', g: e.g, label: e.label, name: e.name, est: !!e.est, tags: e.tags || '', portions: e.g === 'Takeout' ? TAKE_SIZES : [] };
     if (e.u) { const i = LIST.foods.findIndex(x => x[0] === e.u); if (i < 0) return null; const x = LIST.foods[i];
       Object.assign(o, { cal: x[1] * e.gr / 100, pro: x[2] * e.gr / 100, source: `USDA food list, listed there as "${e.u}"` });
       ['fat', 'sod', 'pot'].forEach((n, j) => { if (x[3 + j] != null) o[n] = x[3 + j] * e.gr / 100; }); }
@@ -396,7 +464,7 @@ function ideaItems() {
 }
 function addIdea(x) {
   if (x.kind === 'list') { const f = ensureListFood(x.i); f.once = false; f.removed = false; f.group = x.g; setUsual(f, x.i, x.label, x.gr); return; }
-  const clean = { group: x.g, name: x.name, usual: x.label, cal: x.cal, pro: x.pro, est: x.est, source: x.source || '', portions: [] };
+  const clean = { group: x.g, name: x.name, usual: x.label, cal: x.cal, pro: x.pro, est: x.est, source: x.source || '', portions: (x.portions || []).map(p => ({ ...p })) };
   ['fat', 'sod', 'pot'].forEach(n => { if (x[n] != null) clean[n] = x[n]; });
   const same = S.foods.find(f => !f.sample && f.name.toLowerCase() === x.name.toLowerCase());
   if (same) { Object.assign(same, clean); delete same.removed; delete same.once; } else S.foods.push({ id: uid(), ...clean });
@@ -496,11 +564,25 @@ function results() {
   if (!q) return '';
   const hit = searchOwn(q);
   const lh = searchList(q, 12);
+  const { full, close } = LIST ? ideaSearch(q) : { full: [], close: [] };
+  const row = x => `<button class="row" data-idea="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
   return `<div class="res">${hit.map(f => `<button class="row" data-tap="${f.id}"><span>${esc(f.name)}<small>${f.once || f.removed ? 'Had before' : 'On my menu'} · ${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
+    ${full.length ? `<div class="mh" style="margin:10px 2px 0">Food ideas and takeout<small>estimates</small></div>${full.map(row).join('')}` : ''}
+    ${close.length ? `<div class="mh" style="margin:10px 2px 0">Close matches<small>pick the nearest one</small></div>${close.slice(0, 4).map(row).join('')}` : ''}
     ${LIST ? (lh.length ? `<div class="mh" style="margin:10px 2px 0">Food list<small>USDA</small></div>${lh.map(i => `<button class="row" data-list="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('')}` : '') : `<p class="note">${LISTERR ? 'The food list could not load. Your own foods still work.' : 'Loading the food list...'}</p>`}
-    ${LIST ? (() => { const w = q.split(/\s+/).filter(Boolean), ids = ideaItems().filter(x => x.kind === 'own' && !S.foods.some(f => f.name.toLowerCase() === x.name.toLowerCase()) && w.every(t => x.name.toLowerCase().includes(t))).slice(0, 6);
-      return ids.length ? `<div class="mh" style="margin:10px 2px 0">Food ideas<small>estimates</small></div>${ids.map(x => `<button class="row" data-idea="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')}` : ''; })() : ''}
     <button class="row" data-a="newFood" data-name="${esc(query.trim())}"><span><b>Add "${esc(query.trim())}" as a new food</b><small>Type in its numbers, from the label or your best guess</small></span></button></div>`;
+}
+// food ideas and takeout: every word found is a full match; otherwise the ones sharing the most words are close matches
+const STOP = new Set(['with', 'and', 'the', 'a', 'of', 'in', 'my', 'some', 'on']);
+const stem = w => w.replace(/'s$/, '').replace(/(es|s)$/, '');
+function ideaSearch(q) {
+  const w = q.toLowerCase().split(/[\s,]+/).filter(x => x && !STOP.has(x)).map(stem).filter(Boolean); if (!w.length) return { full: [], close: [] };
+  const sc = ideaItems().filter(x => x.kind === 'own' && !S.foods.some(f => f.name.toLowerCase() === x.name.toLowerCase())).map(x => {
+    const hay = (x.name + ' ' + (x.tags || '')).toLowerCase().split(/[^a-z']+/).map(stem);
+    const n = w.filter(t => hay.some(h => h === t || (t.length > 3 && h.startsWith(t)))).length; return [n, x]; }).filter(a => a[0] > 0).sort((a, b) => b[0] - a[0]);
+  const full = sc.filter(a => a[0] === w.length).map(a => a[1]).slice(0, 8);
+  const close = full.length ? [] : sc.filter(a => a[0] < w.length && a[0] >= Math.max(1, Math.ceil(w.length / 2))).map(a => a[1]).slice(0, 6);
+  return { full, close };
 }
 function searchOwn(q) {
   const w = q.split(/\s+/).filter(Boolean);

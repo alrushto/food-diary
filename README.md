@@ -15,6 +15,7 @@ It's free, has no ads, needs no account, and sends your diary nowhere.
 - **Amounts in everyday words.** "My small bowl", a few bites, ¼, ½, 1½, or grams.
 - **Add to it.** Put maple syrup on pancakes or almond butter on toast without changing the saved food. Toppings like salsa, cheese or Greek yogurt are one tap.
 - **Build a meal.** Builders for smoothies, pasta bowls, rice bowls, sandwiches and wraps, tacos, plates (a main, a side and a veg), oatmeal or cereal, pizza and yogurt parfaits. Your last choices are ticked to start, and a combination you have often can be saved as a one-tap menu button.
+- **Takeout.** About 60 common takeout and restaurant dishes, including Nova Scotia favourites like donair and garlic fingers. Search finds the closest match when your exact dish is not there.
 - **Browse food ideas.** A starter list of about 80 common foods and simple dishes. Tick the ones you eat to add them to your menu. Foods that bring a lot of calories or protein per serving are marked.
 - **Quick boost.** Suggests three grab-and-go foods from your menu when you're behind for the time of day. It stays folded otherwise, and can be switched off.
 

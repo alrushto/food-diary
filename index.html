@@ -74,7 +74,10 @@ button{cursor:pointer}
 .mn{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
 .tile{border:0;background:color-mix(in srgb,var(--cal) 12%,var(--surf));border-radius:14px;padding:9px 11px;text-align:left;line-height:1.2;min-height:var(--tileh);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .tile b{display:block;font-size:14.5px}.tile span{font-size:12px;color:var(--mut)}
-.tile.add{background:none;border:1.5px dashed color-mix(in srgb,var(--ink) 25%,transparent);color:var(--mut);font-weight:600;text-align:center}
+.tile.add{background:none;border:1.5px dashed color-mix(in srgb,var(--ink) 25%,transparent);color:var(--mut);font-weight:600;font-size:14px;text-align:center;display:flex;align-items:center;justify-content:center;line-height:1.25;padding:8px 10px}
+.zone .dk,.zone .dkc{margin:var(--gap) 0 0}
+.tile.add{flex-direction:column;gap:2px}.tile.add small{font-weight:400;font-size:12px}
+.zone>.mh{display:block}.zone>.mh small{display:block;text-align:left;margin:2px 0 0}
 .tile:active{transform:scale(.97)}
 .ls{background:var(--surf);border-radius:var(--r);padding:2px 12px}
 .ls .row .t{color:var(--mut);font-size:12px;display:block}
