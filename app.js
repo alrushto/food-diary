@@ -1006,11 +1006,22 @@ function searchList0(q, n) {
 }
 // the list's measures, with the most everyday one first: small measures for dense foods (cheese, nuts, spreads), never a huge one
 const listMeasures = i => { const x = LIST.foods[i], m = (x[6] || []).filter(a => a[1] > 0); if (!m.length) return [['100 g', 100]];
+  const nm = x[0], firstOf = re => m.find(a => re.test(a[0])), lead = t => [t, ...m.filter(a => a !== t)];
+  const eatOut = /fast food|restaurant|^[A-Z'&. ]{4,},/.test(nm);
+  const head = nm.split(',')[0];
+  if (/^(salad dressing|dressing|mayonnaise|sauce|syrups?|gravy|dips?|salsa|catsup|ketchup|mustard$|honey$|jams?|jell(y|ies)$|preserves|marmalades?|.*\bspreads?$|oil|butter$|butter, (salted|without)|margarine|cream cheese|sour cream|hummus|pesto|relish|frostings?|.*topping|shortening|lard$|miso$)/i.test(head) && !eatOut) {
+    const t = firstOf(/^1 (tbsp|tablespoon)/) || firstOf(/^2 (tbsp|tablespoon)/); if (t) return lead(t);
+    if (!firstOf(/^1 (tsp|tbsp|packet|pat|serving|portion)/)) return [/^gravy/i.test(head) ? ['¼ cup (estimate)', 60] : ['1 tbsp (estimate)', /^oil|^lard|shortening/i.test(head) ? 13.6 : 15], ...m]; }
+  if (/^beverages|carbonated|soda|soft drink|juice|lemonade|\bwine\b|beer|cocktail|smoothie|energy drink|sports drink|^milk|milk, |drink/i.test(nm) && !/powder|dry mix|concentrate, frozen, undiluted|mix, dry/i.test(nm)) {
+    const fl = m.find(a => a[1] < 100 && /fl oz/.test(a[0]));
+    if (fl || m[0][1] < 100) { const t = firstOf(/^(1 cup|8 fl oz|1 can|12 fl oz|1 bottle|1 glass|5 fl oz)/); if (t) return lead(t); if (/fl oz/.test(m[0][0])) return [['1 cup (8 fl oz)', 240], ...m]; } }
   const dense = x[1] >= 250, aim = dense ? 30 : 140, bad = a => /melted|diced|chopped|shredded|crumbled|cubed|pureed|ground|yield|package|pie|loaf|container, ?\(|lb\b/i.test(a[0]) ? 1 : 0;
   const best = m.slice().sort((a, b) => bad(a) - bad(b) || Math.abs(Math.log(a[1] / aim)) - Math.abs(Math.log(b[1] / aim)))[0];
   const keepFirst = !bad(m[0]) && Math.abs(Math.log(m[0][1] / aim)) <= Math.abs(Math.log(best[1] / aim)) + 0.7;
   let top = keepFirst ? m[0] : best; if (dense && top[1] > 60 && !m.some(a => /^1 oz/.test(a[0]))) { top = ['1 oz', 28.4]; return [top, ...m]; }
-  if (dense && top[1] > 60) top = m.find(a => /^1 oz/.test(a[0])); return [top, ...m.filter(a => a !== top)]; };
+  if (dense && top[1] > 60) top = m.find(a => /^1 oz/.test(a[0]));
+  if (top[1] > 400 && !eatOut) { const t = m.filter(a => a[1] <= 400 && !bad(a)).sort((a, b) => Math.abs(Math.log(a[1] / aim)) - Math.abs(Math.log(b[1] / aim)))[0]; if (t) top = t; else return [['3 oz', 85], ...m]; }
+  return [top, ...m.filter(a => a !== top)]; };
 const listUsual = i => { const m = listMeasures(i)[0]; return /^\d+ g$/.test(m[0]) ? m[0] : `${m[0]} (${fmt(m[1])} g)`; };
 const listNums = i => { const f = LIST.foods[i], g = listMeasures(i)[0][1]; return `${fmt(f[1] * g / 100)} cal · ${fmt1(f[2] * g / 100)} g`; };
 // a food picked from the list becomes one of your own foods ("had before"), so it's quicker next time
