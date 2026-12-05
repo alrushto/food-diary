@@ -674,6 +674,7 @@ function boostSheet() {
 
 /* ---------- plainer names for the food list (the full USDA name stays as the source) ---------- */
 const NICE = {
+  "Cheese, brie": "Brie",
   "Pepperoni, beef and pork, sliced": "Pepperoni",
   "Pork, cured, bacon, cooked, baked": "Bacon",
   "Onions, raw": "Onion",
@@ -1003,8 +1004,14 @@ function searchList0(q, n) {
   }
   return out.sort((a, b) => a[0] - b[0]).slice(0, n).map(x => x[1]);
 }
-const listMeasures = i => { const m = LIST.foods[i][6] || []; return m.length ? m : [['100 g', 100]]; };
-const listUsual = i => { const m = listMeasures(i)[0]; return `${m[0]} (${fmt(m[1])} g)`; };
+// the list's measures, with the most everyday one first: small measures for dense foods (cheese, nuts, spreads), never a huge one
+const listMeasures = i => { const x = LIST.foods[i], m = (x[6] || []).filter(a => a[1] > 0); if (!m.length) return [['100 g', 100]];
+  const dense = x[1] >= 250, aim = dense ? 30 : 140, bad = a => /melted|diced|chopped|shredded|crumbled|cubed|pureed|ground|yield|package|pie|loaf|container, ?\(|lb\b/i.test(a[0]) ? 1 : 0;
+  const best = m.slice().sort((a, b) => bad(a) - bad(b) || Math.abs(Math.log(a[1] / aim)) - Math.abs(Math.log(b[1] / aim)))[0];
+  const keepFirst = !bad(m[0]) && Math.abs(Math.log(m[0][1] / aim)) <= Math.abs(Math.log(best[1] / aim)) + 0.7;
+  let top = keepFirst ? m[0] : best; if (dense && top[1] > 60 && !m.some(a => /^1 oz/.test(a[0]))) { top = ['1 oz', 28.4]; return [top, ...m]; }
+  if (dense && top[1] > 60) top = m.find(a => /^1 oz/.test(a[0])); return [top, ...m.filter(a => a !== top)]; };
+const listUsual = i => { const m = listMeasures(i)[0]; return /^\d+ g$/.test(m[0]) ? m[0] : `${m[0]} (${fmt(m[1])} g)`; };
 const listNums = i => { const f = LIST.foods[i], g = listMeasures(i)[0][1]; return `${fmt(f[1] * g / 100)} cal · ${fmt1(f[2] * g / 100)} g`; };
 // a food picked from the list becomes one of your own foods ("had before"), so it's quicker next time
 function ensureListFood(i) {
@@ -1040,9 +1047,15 @@ function quickLog(id) {
 function openSheet(html, bind) {
   closeSheet(true); const tt = $('.toast'); tt && tt.remove();
   const L = $('#layer');
-  L.innerHTML = `<div class="dim"></div><div class="sh" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  L.innerHTML = `<div class="dim"></div><div class="sh" role="dialog" aria-modal="true"><div class="shtop"><div class="grab"></div><button class="shx" aria-label="Close without saving">Close</button></div>${html}</div>`;
   const dim = L.querySelector('.dim'), sh = L.querySelector('.sh');
   dim.onclick = () => closeSheet();
+  sh.querySelector('.shx').onclick = () => closeSheet();
+  // pull the sheet down from the top to close it, like a card on the phone
+  let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', ev => { y0 = sh.scrollTop <= 0 ? ev.touches[0].clientY : null; dy = 0; }, { passive: true });
+  sh.addEventListener('touchmove', ev => { if (y0 == null) return; dy = ev.touches[0].clientY - y0; if (dy > 0) { sh.style.transition = 'none'; sh.style.transform = `translateY(${dy}px)`; } }, { passive: true });
+  sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = ''; if (dy > 90) closeSheet(); else sh.style.transform = ''; y0 = null; });
   requestAnimationFrame(() => { dim.classList.add('on'); sh.classList.add('on'); });
   bind && bind(sh);
   const first = sh.querySelector('h2'); first && first.setAttribute('tabindex', '-1'); first && first.focus({ preventScroll: true });
@@ -1056,20 +1069,27 @@ function closeSheet(now) {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 const QTY = [['A few bites', 0.25, 1], ['¼', 0.25], ['½', 0.5], ['¾', 0.75], ['1', 1], ['1½', 1.5], ['2', 2]];
+// work out which size and how-many chips match an amount that was saved earlier (like "½ × 1 oz")
+function findPick(ps, mult, name) {
+  for (let i = 0; i < ps.length; i++) { const p = ps[i], n = p.name;
+    if (name === n || name === 'a few bites of ' + n || (name || '').endsWith(' × ' + n)) { const q = mult / p.mult, few = name === 'a few bites of ' + n;
+      const qi = QTY.findIndex(x => Math.abs(x[1] - q) < 1e-6 && !!x[2] === few); return { pi: i, q, qi }; } }
+  return null;
+}
 function amountPicker(f, mult, portionName) {
-  const ps = portionsOf(f), pi = ps.findIndex(p => p.name === portionName && Math.abs(p.mult - mult) < 1e-9), known = pi >= 0;
+  const ps = portionsOf(f), fp = findPick(ps, mult, portionName), pi = fp ? fp.pi : -1, known = pi >= 0;
   const one = ps.length === 1;
   return `<div ${one ? 'hidden' : ''}><label class="f">Size or measure</label></div><div class="chips" id="pc" ${one ? 'style="display:none"' : ''}>${ps.map((p, i) => `<button class="chip" data-p="${i}" aria-pressed="${known ? i === pi : i === 0}">${esc(p.name)}<span>${fmt(f.cal * p.mult)} cal · ${fmt1(f.pro * p.mult)} g</span></button>`).join('')}</div>
-    <label class="f">${one ? 'How much' : 'How many of that'}</label><div class="chips" id="qc">${QTY.map((q, i) => `<button class="chip" data-q="${i}" aria-pressed="${known && q[1] === 1 && !q[2]}" style="min-width:52px;text-align:center">${q[0]}</button>`).join('')}<button class="chip" data-q="other" aria-pressed="false">Other</button></div>
-    <div id="otherBox" hidden><div class="two"><div><label class="f" for="om">How many</label><input class="in" id="om" inputmode="decimal" placeholder="e.g. 0.3"></div>${f.g ? `<div><label class="f" for="og">Or grams</label><input class="in" id="og" inputmode="decimal"></div>` : ''}</div></div>
+    <label class="f">${one ? 'How much' : 'How many of that'}</label><div class="chips" id="qc">${QTY.map((q, i) => `<button class="chip" data-q="${i}" aria-pressed="${known && fp.qi === i}" style="min-width:52px;text-align:center">${q[0]}</button>`).join('')}<button class="chip" data-q="other" aria-pressed="${known && fp.qi < 0}">Other</button></div>
+    <div id="otherBox" ${known && fp.qi < 0 ? '' : 'hidden'}><div class="two"><div><label class="f" for="om">How many</label><input class="in" id="om" inputmode="decimal" placeholder="e.g. 0.3" value="${known && fp.qi < 0 ? +fp.q.toFixed(2) : ''}"></div>${f.g ? `<div><label class="f" for="og">Or grams</label><input class="in" id="og" inputmode="decimal"></div>` : ''}</div></div>
     <div class="sum" id="sum"></div>`;
 }
 function bindAmount(sh, f, state, onChange) {
   const ps = portionsOf(f);
-  let pi = ps.findIndex(p => p.name === state.portion && Math.abs(p.mult - state.mult) < 1e-9), qty = 1;
-  const fixed = pi < 0; if (fixed) pi = 0;
+  const fp0 = findPick(ps, state.mult, state.portion);
+  let pi = fp0 ? fp0.pi : 0, qty = fp0 ? fp0.q : 1;
   const label = (q, few) => few ? `a few bites of ${ps[pi].name}` : q === 1 ? ps[pi].name : `${multWords(q)} × ${ps[pi].name}`;
-  const show = () => { $('#sum', sh).innerHTML = `${esc(state.portion)}: ${fmt(f.cal * state.mult)} cal · ${fmt1(f.pro * state.mult)} g protein${f.est || state.est ? ' <em class="e">estimate</em>' : ''}<span>Looks right? Tap the button below. Tap a choice again to undo it.</span>`; onChange && onChange(); };
+  const show = () => { $('#sum', sh).innerHTML = `${esc(state.portion)}${f.g && !/\d g$/.test(state.portion) ? ` (about ${fmt(f.g * state.mult)} g)` : ''}: ${fmt(f.cal * state.mult)} cal · ${fmt1(f.pro * state.mult)} g protein${f.est || state.est ? ' <em class="e">estimate</em>' : ''}<span>Looks right? Tap the button below. Tap a choice again to undo it.</span>`; onChange && onChange(); };
   const set = (q, few) => { qty = q; state.mult = ps[pi].mult * q; state.portion = label(q, few); state.est = !!few; show(); };
   sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { sh.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); pi = +b.dataset.p; set(qty, state.est); });
   sh.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
@@ -1094,6 +1114,20 @@ function bindNotes(sh, notes) {
   const wire = () => sh.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const n = b.dataset.n, i = notes.indexOf(n); i < 0 ? notes.push(n) : notes.splice(i, 1); b.setAttribute('aria-pressed', i < 0); });
   wire();
   $('#na', sh).onclick = () => { const v = $('#nn', sh).value.trim(); if (!v) return; if (!notes.includes(v)) notes.push(v); const b = document.createElement('button'); b.className = 'chip'; b.dataset.n = v; b.textContent = v; b.setAttribute('aria-pressed', 'true'); $('#nc', sh).appendChild(b); $('#nn', sh).value = ''; wire(); };
+}
+
+// change how much of something added to a logged food (like the Brie on bread)
+function partSheet(eid, i) {
+  const e = S.log.find(x => x.id === eid); if (!e || !e.parts || !e.parts[i]) return;
+  const p = e.parts[i], base = food(p.foodId);
+  const f = { ...(base || { usual: p.portion, portions: [] }), name: p.name, cal: p.cal / p.mult, pro: p.pro / p.mult, est: p.est, fat: p.fat != null ? p.fat / p.mult : undefined, sod: p.sod != null ? p.sod / p.mult : undefined, pot: p.pot != null ? p.pot / p.mult : undefined };
+  const a = { mult: p.mult, portion: p.portion };
+  openSheet(`<h2>${esc(p.name)}</h2><p class="sub">On your ${esc(e.name)}. How much?</p>${amountPicker(f, a.mult, a.portion)}
+    <button class="go" id="ok">Done</button><button class="go alt" id="out">Take it off</button>`, sh => {
+    bindAmount(sh, f, a);
+    $('#ok', sh).onclick = () => { Object.assign(p, { mult: a.mult, portion: a.portion, cal: f.cal * a.mult, pro: f.pro * a.mult, est: !!(f.est || a.est) }); ['fat', 'sod', 'pot'].forEach(k => { if (f[k] != null) p[k] = f[k] * a.mult; }); save(); render(); entrySheet(eid); };
+    $('#out', sh).onclick = () => { e.parts.splice(i, 1); save(); render(); entrySheet(eid); };
+  });
 }
 
 function logSheet(id) {
@@ -1139,7 +1173,7 @@ function entrySheet(eid) {
   const st = { mult: e.mult, portion: e.portion }, notes = [...e.notes];
   openSheet(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>${esc(e.name)}</h2><button class="lk red" id="del0" style="flex:none;padding-top:2px">Remove</button></div><p class="sub">${esc(longDate(e.date))}, ${time12(e.time)}. Change anything below, or remove it if you didn't have it.</p>${amountPicker(f, e.mult, e.portion)}
     <label class="f" for="tm">Time</label><input class="in" id="tm" type="time" value="${esc(e.time)}">
-    ${(e.parts || []).length ? `<label class="f">Added to it</label><div class="ls">${e.parts.map((p, i) => `<div class="row"><span>${esc(p.name)}<small>${esc(p.portion)} · ${fmt(p.cal)} cal · ${fmt1(p.pro)} g</small></span><button class="ic" data-rp="${i}" aria-label="Remove ${esc(p.name)}">×</button></div>`).join('')}</div>` : ''}
+    ${(e.parts || []).length ? `<label class="f">Added to it</label><div class="ls">${e.parts.map((p, i) => `<div class="row"><button class="prt" data-ep="${i}"><span>${esc(p.name)}<small>${esc(p.portion)} · ${fmt(p.cal)} cal · ${fmt1(p.pro)} g · <b>change</b></small></span></button><button class="ic" data-rp="${i}" aria-label="Remove ${esc(p.name)}">×</button></div>`).join('')}</div>` : ''}
     <button class="go alt" id="addto">+ Add something to it</button>
     ${notesPicker(notes)}
     <button class="go" id="ok">Save changes</button>
@@ -1149,6 +1183,7 @@ function entrySheet(eid) {
     const keep = () => { Object.assign(e, { mult: st.mult, portion: st.portion, cal: f.cal * st.mult, pro: f.pro * st.mult, time: $('#tm', sh).value || e.time, notes, est: !!(f.est || st.est) }); if (f.fat != null) e.fat = f.fat * st.mult; if (f.sod != null) e.sod = f.sod * st.mult; if (f.pot != null) e.pot = f.pot * st.mult; save(); };
     $('#addto', sh).onclick = () => { keep(); addToSheet(e.id); };
     sh.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { keep(); e.parts.splice(+b.dataset.rp, 1); save(); render(); entrySheet(e.id); });
+    sh.querySelectorAll('[data-ep]').forEach(b => b.onclick = () => { keep(); partSheet(e.id, +b.dataset.ep); });
     const sm = $('#savemenu', sh); if (sm) sm.onclick = () => { keep(); saveCombo(e); };
     $('#ok', sh).onclick = () => {
       Object.assign(e, { mult: st.mult, portion: st.portion, cal: f.cal * st.mult, pro: f.pro * st.mult, time: $('#tm', sh).value || e.time, notes, est: !!(f.est || st.est) });
