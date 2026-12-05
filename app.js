@@ -98,6 +98,7 @@ function bars(t, tg) {
 const tileNums = f => isBuild(f.kind) ? 'build it your way' : `${fmt(f.cal)} cal · ${fmt1(f.pro)} g`;
 
 // show the Home Screen note only on an iPhone or iPad, in the browser (not when opened from the Home Screen icon), and not in the preview
+let editMenu = false;
 function needsInstall() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
@@ -114,7 +115,7 @@ function render() {
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>`;
   if (!isToday) h += `<div class="banner"><span>You're looking at a past day. Anything you add goes on ${esc(shortDate(day))}.</span><button data-a="today">Back to today</button></div>`;
   if (!canSave) h += `<div class="banner"><span>This preview can't save. Entries disappear when you close it. The real app on your phone keeps them.</span></div>`;
-  if (needsInstall() && !S.installHide) h += `<div class="banner inst"><span><b>Put this on your Home Screen</b> so it opens like an app and keeps your diary safely on your phone. In Safari, follow <a href="https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios" target="_blank" rel="noopener">Apple's steps for adding a website icon to the Home Screen</a>, then open the app from that icon.</span><button data-a="installHide" aria-label="Hide this note">Hide</button></div>`;
+  if (needsInstall() && !S.installHide) h += `<div class="banner inst"><span><b>Put this on your Home Screen</b> so it opens like an app and keeps your diary safely on your phone. In Safari:<ol class="inst-steps"><li>Tap the 3 dots</li><li>Tap Share</li><li>Scroll down and choose Add to Home Screen</li></ol>Then open the app from that new icon.</span><button data-a="installHide" aria-label="Hide this note">Hide</button></div>`;
   if (S.sample) h += `<div class="banner"><span>Sample foods with made-up numbers.</span><button data-a="clearSample">Clear them</button></div>`;
   if (D.show.backupReminder && canSave && S.log.length >= 5 && S.log.some(e => e.date <= addDays(todayStr(), -3)) && (!S.lastBackup || (Date.now() - S.lastBackup) > 7 * 864e5))
     h += `<div class="banner"><span>${S.lastBackup ? 'Your last backup was over a week ago.' : 'You haven\'t saved a backup yet.'}</span><button data-a="backup">Save one</button></div>`;
@@ -128,7 +129,7 @@ function render() {
       <button class="go" data-a="setTargets">Save my targets</button></section>`;
   } else h += `<section class="card">${bars(t, tg)}</section>`;
   h += '</div><div class="zone z2" aria-label="My menu and drinks">';
-  h += `<div class="mh" style="margin-top:2px">My menu<small>Open a section, then tap a food. Hold to change the amount.</small></div>`;
+  h += `<div class="mh mhe" style="margin-top:2px"><span>My menu</span><button class="lk edb" data-a="editMenu" aria-pressed="${editMenu}">${editMenu ? 'Done' : 'Edit'}</button><small>${editMenu ? 'Tap a food to rename it, move it to another section, change its numbers or take it off your menu.' : 'Open a section, then tap a food to add it to today.'}</small></div>`;
   h += `<div class="srch">${icon.srch}<input id="q" type="search" placeholder="Search or add a food" value="${esc(query)}" autocomplete="off" aria-label="Search your foods or add a new one"></div><div id="results">${results()}</div>`;
 
   const menu = menuFoods();
@@ -142,7 +143,7 @@ function render() {
       : `<div class="often"><div class="oh">Often<small>your top 6, last 2 weeks</small><button class="lk" data-a="oftenHide" aria-expanded="true" style="margin-left:auto;font-size:13px;min-height:36px">Close ⌃</button></div><div class="mn">${often.map(f => `<button class="tile" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}</div></div>`; }
   h += GROUPS.map(g => { const L = menu.filter(f => groupOf(f) === g).sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name)); if (!L.length) return '';
     const showHead = menu.some(f => groupOf(f) !== 'Other'), open = !showHead || (S.openGroups || []).includes(g);
-    const tiles = `<div class="mn">${L.map(f => `<button class="tile" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}</div>`;
+    const tiles = `<div class="mn">${L.map(f => `<button class="tile${editMenu ? ' ed' : ''}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}</div>`;
     if (!showHead) return tiles;
     if (!open) return `<button class="gh" data-grp="${esc(g)}" aria-expanded="false"><span>${esc(g)} <small>${L.length}</small></span><span class="chev" aria-hidden="true">Open ⌄</span></button>`;
     return `<div class="grp"><button class="gh" data-grp="${esc(g)}" aria-expanded="true"><span>${esc(g)} <small>${L.length}</small></span><span class="chev">Close ⌃</span></button>${tiles}${L.length > 4 ? `<button class="gclose" data-grp="${esc(g)}">Close ${esc(g)} ⌃</button>` : ''}</div>`; }).join('');
@@ -914,7 +915,7 @@ function saveBuildCombo(e) {
   const name = `${B.name}: ${nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0] || ''}`.slice(0, 80);
   const nf = { id: uid(), group: 'Meals', name, usual: 'as I make it', cal: sumOf(e, 'cal'), pro: sumOf(e, 'pro'), est: entryEst(e), portions: [], source: `Added up from: ${e.parts.map(p => p.portion + ' ' + p.name).join(', ')}` };
   ['fat', 'sod', 'pot'].forEach(k => { if (e.parts.some(p => p[k] != null)) nf[k] = sumOf(e, k); });
-  S.foods.push(nf); save(); render(); toast(`Saved to Meals on your menu. Hold it to rename it.`);
+  S.foods.push(nf); save(); render(); toast(`Saved to Meals on your menu. To rename it, tap Edit next to My menu.`);
 }
 function buildAmount(bid, eid, st, p) {
   const f = food(p.foodId) || { ...p, cal: p.cal / p.mult, pro: p.pro / p.mult, portions: [] }, a = { mult: p.mult, portion: p.portion };
@@ -991,11 +992,11 @@ function ensureListFood(i) {
 
 /* ---------- logging ---------- */
 let toastTimer;
-function toast(msg, undo, addTo) {
+function toast(msg, undo, addTo, addLabel = '+ Add to it') {
   if (!D.show.undoMessage && undo && !addTo) { return; }
   clearTimeout(toastTimer); const old = $('.toast'); old && old.remove();
   const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status');
-  el.innerHTML = `<span>${esc(msg)}</span><span style="display:flex">${addTo ? '<button data-t="add">+ Add to it</button>' : ''}${undo && D.show.undoMessage ? '<button data-t="undo">Undo</button>' : ''}</span>`;
+  el.innerHTML = `<span>${esc(msg)}</span><span style="display:flex">${addTo ? `<button data-t="add">${esc(addLabel)}</button>` : ''}${undo && D.show.undoMessage ? '<button data-t="undo">Undo</button>' : ''}</span>`;
   const u = el.querySelector('[data-t=undo]'); if (u) u.onclick = () => { undo(); el.remove(); };
   const a = el.querySelector('[data-t=add]'); if (a) a.onclick = () => { el.remove(); addTo(); };
   document.body.appendChild(el); toastTimer = setTimeout(() => el.remove(), addTo ? 7000 : 5000);
@@ -1005,7 +1006,7 @@ function quickLog(id) {
   if (isBuild(f.kind)) return buildSheet(f.kind);
   const e = makeEntry(f, 1, f.usual || 'usual amount', day, day === todayStr() ? nowTime() : '12:00');
   S.log.push(e); save(); query = ''; render();
-  toast(`Added ${f.name}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => addToSheet(e.id));
+  toast(`Added ${f.name}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change');
 }
 
 /* ---------- sheets ---------- */
@@ -1179,7 +1180,7 @@ function saveCombo(e) {
   const name = `${e.name} with ${e.parts.map(p => p.name.split(',')[0].toLowerCase()).join(' and ')}`.slice(0, 80);
   const nf = { id: uid(), group: 'Meals', name, usual: 'as I make it', cal: sumOf(e, 'cal'), pro: sumOf(e, 'pro'), est: entryEst(e), portions: [], source: `Added up from ${e.portion} ${e.name}${e.parts.map(p => ', ' + p.portion + ' ' + p.name).join('')}` };
   ['fat', 'sod', 'pot'].forEach(k => { if (allParts(e).some(p => p[k] != null)) nf[k] = sumOf(e, k); });
-  S.foods.push(nf); save(); closeSheet(); render(); toast(`"${name}" is on your menu. Hold it to rename it.`);
+  S.foods.push(nf); save(); closeSheet(); render(); toast(`"${name}" is on your menu.`);
   setTimeout(() => foodSheet(nf.id), 400);
 }
 
@@ -1231,10 +1232,33 @@ function foodSheet(id, presetName) {
   });
 }
 
+// Edit mode on the menu: tapping a box opens its editor instead of logging it
+function editTile(id) {
+  const f = food(id); if (!f) return;
+  if (!isBuild(f.kind)) return foodSheet(id);
+  openSheet(`<h2>${esc(f.name)}</h2><p class="sub">This one builds a meal from its parts, so there are no numbers to edit.</p>
+    <button class="go alt" id="rm">Take it off my menu</button><button class="go" id="cl">Done</button>`, sh => {
+    $('#rm', sh).onclick = () => { f.removed = true; save(); closeSheet(); render(); toast(`${f.name} is off your menu.`, () => { delete f.removed; save(); render(); }); };
+    $('#cl', sh).onclick = closeSheet; });
+}
+function helpSheet() {
+  openSheet(`<h2>How this app works</h2><div class="help">
+    <h3>Add what you eat</h3><p>Open a section of <b>My menu</b> and tap a food. It goes on today at your usual amount. A message at the bottom lets you <b>Change</b> it (amount, toppings, notes) or <b>Undo</b>.</p>
+    <p>Not on your menu? Type in the <b>search</b> box. It looks through your foods, about 8,000 everyday foods and common takeout dishes, and shows the closest match. If nothing fits, add it as a new food.</p>
+    <h3>Build a meal</h3><p>Pasta, rice bowls, sandwiches, tacos, plates, smoothies and more. Tick what went in and the app adds it up. Your last choices start ticked. Save a combination you have often as its own menu button.</p>
+    <h3>Change something you logged</h3><p>Tap it under <b>Today so far</b> to change the amount, time or notes, add a topping, or remove it.</p>
+    <h3>Change your menu</h3><p>Tap <b>Edit</b> next to My menu. Then tap a food to rename it, move it to another section, fix its numbers or take it off your menu. Tap <b>Done</b> when you're finished. <b>Browse food ideas</b> has 80+ common foods to add.</p>
+    <h3>See how you're doing</h3><p>The bars at the top fill as you eat. Gold means you reached the target. The <b>Week</b> tab shows each day; tap a day for everything you had and a note about how it went.</p>
+    <h3>Keep your diary safe</h3><p>Your diary lives only on this phone. Save a backup file in Settings now and then, especially before getting a new phone.</p>
+    <h3>A shortcut</h3><p>Pressing and holding a food on your menu opens its amount screen before adding it.</p></div>
+    <button class="go" id="cl">Got it</button>`, sh => { $('#cl', sh).onclick = closeSheet; });
+}
+
 /* ---------- settings ---------- */
 function settingsSheet() {
   const tg = targetFor(todayStr()) || { cal: '', pro: '' };
   openSheet(`<h2>Settings</h2><p class="sub">Your diary is saved only on this phone. Nothing is sent anywhere.</p>
+    <button class="go alt" data-a="help" id="hlp" style="margin:0 0 16px">How this app works</button>
     <b>Your targets</b><p class="note">From your dietitian. A target is a minimum: going past it is a bonus. A change applies from today; past days keep the targets they had.</p>
     <div class="two"><div><label class="f" for="sc">Calories a day</label><input class="in" id="sc" inputmode="numeric" value="${tg.cal}"></div><div><label class="f" for="sp">Protein a day (g)</label><input class="in" id="sp" inputmode="decimal" value="${tg.pro}"></div></div>
     <p class="err" id="serr" role="alert"></p><button class="go" id="st">Save targets</button>
@@ -1251,7 +1275,7 @@ function settingsSheet() {
     <div style="margin-top:14px"><label class="sw"><span>Show "Need a quick boost?"</span><input type="checkbox" id="sb" ${D.show.quickBoost && !S.boostOff ? 'checked' : ''}></label></div>
     ${S.sample ? '<div class="center"><button class="lk red" id="cs">Clear the sample foods</button></div>' : ''}
     <div style="margin-top:22px"><b>Start fresh</b><p class="note">Erases everything on this phone: your foods, everything logged, output entries and targets. Save a backup first if you might want any of it.</p><button class="go alt" id="wipe" style="color:var(--red)">Erase everything and start fresh</button><div id="wipeask" hidden><p class="note"><b>Are you sure?</b> This can't be undone unless you have a backup file.</p><div class="two"><button class="go alt" id="wipeno">Keep everything</button><button class="go" id="wipeyes" style="background:var(--red)">Yes, erase it all</button></div></div></div>
-    <p class="note" style="margin-top:16px">Food diary, version one, round one. Built with Claude; it doesn't use Claude or the internet to run.</p>`, sh => {
+    <p class="note" style="margin-top:16px">Food diary, version one, round one. Built with Claude; it doesn't use Claude or the internet to run.</p>`, sh => { $('#hlp', sh).onclick = helpSheet;
     $('#st', sh).onclick = () => { if (setTargets(num($('#sc', sh).value), num($('#sp', sh).value), $('#serr', sh))) { closeSheet(); render(); toast('Targets saved'); } };
     $('#bk', sh).onclick = () => backup($('#bmsg', sh));
     $('#trd', sh).onchange = ev => { S.track = S.track || {}; S.track.drinks = ev.target.checked; save(); render(); };
@@ -1338,6 +1362,7 @@ app.addEventListener('click', e => {
   if (tap) {
     const h = hold; hold = null;
     if (h && h.id === tap.dataset.tap && (h.fired || h.cancel)) return;
+    if (editMenu && tap.closest('.grp, .mn') && !tap.closest('.often')) return editTile(tap.dataset.tap);
     if (e.detail === 0 || !h || h.id === tap.dataset.tap) quickLog(tap.dataset.tap);
     return;
   }
@@ -1375,6 +1400,8 @@ app.addEventListener('click', e => {
   else if (act === 'addPreset') { if (S.sample) clearSample(); addFoodsFrom(JSON.stringify(PRESET), { set textContent(v) { toast(v); } }); S.presetAdded = true; save(); render(); }
   else if (act === 'clearSample') clearSample();
   else if (act === 'oftenHide' || act === 'oftenShow') { S.oftenHide = act === 'oftenHide'; save(); render(); }
+  else if (act === 'editMenu') { editMenu = !editMenu; render(); }
+  else if (act === 'help') helpSheet();
   else if (act === 'installHide') { S.installHide = true; save(); render(); }
   else if (act === 'backup') settingsSheet();
   else if (act === 'exportA') exportForAnalysis($('#emsg'));
