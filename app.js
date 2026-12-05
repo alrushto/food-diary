@@ -100,11 +100,15 @@ const tileNums = f => isBuild(f.kind) ? 'build it your way' : `${fmt(f.cal)} cal
 
 // show the Home Screen note only on an iPhone or iPad, in the browser (not when opened from the Home Screen icon), and not in the preview
 let editMenu = false;
-function needsInstall() {
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installKind() {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android = /Android/i.test(ua);
   const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-  return (ios && !home && location.hostname.endsWith('github.io')) || location.search.includes('showinstall');
+  const test = (location.search.match(/showinstall=?(\w*)/) || [])[1];
+  if (test !== undefined) return test === 'android' ? 'android' : 'ios';
+  if (home || !location.hostname.endsWith('github.io')) return '';
+  return ios ? 'ios' : android ? 'android' : '';
 }
+const needsInstall = () => !!installKind();
 function render() {
   if (tab === 'output' && !trackOn('output')) tab = 'today';
   if (tab === 'output') { renderOutput(); return; }
@@ -116,7 +120,9 @@ function render() {
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>`;
   if (!isToday) h += `<div class="banner"><span>You're looking at a past day. Anything you add goes on ${esc(shortDate(day))}.</span><button data-a="today">Back to today</button></div>`;
   if (!canSave) h += `<div class="banner"><span>This preview can't save. Entries disappear when you close it. The real app on your phone keeps them.</span></div>`;
-  if (needsInstall() && !S.installHide) h += `<div class="banner inst"><span><b>Put this on your Home Screen</b> so it opens like an app and keeps your diary safely on your phone. In Safari:<ol class="inst-steps"><li>Tap the 3 dots</li><li>Tap Share</li><li>Scroll down and choose Add to Home Screen</li></ol>Then open the app from that new icon.</span><button data-a="installHide" aria-label="Hide this note">Hide</button></div>`;
+  if (needsInstall() && !S.installHide) h += `<div class="banner inst"><span><b>Put this on your Home Screen</b> so it opens like an app and keeps your diary safely on your phone. ${installKind() === 'android'
+    ? 'In your browser (like Chrome), open the menu, usually the 3 dots, and look for <b>Add to Home screen</b> or <b>Install app</b>.'
+    : 'In Safari:<ol class="inst-steps"><li>Tap the 3 dots</li><li>Tap Share</li><li>Scroll down and choose Add to Home Screen</li></ol>'} Then open the app from that new icon.</span><button data-a="installHide" aria-label="Hide this note">Hide</button></div>`;
   if (S.sample) h += `<div class="banner"><span>Sample foods with made-up numbers.</span><button data-a="clearSample">Clear them</button></div>`;
   if (D.show.backupReminder && canSave && S.log.length >= 5 && S.log.some(e => e.date <= addDays(todayStr(), -3)) && (!S.lastBackup || (Date.now() - S.lastBackup) > 7 * 864e5))
     h += `<div class="banner"><span>${S.lastBackup ? 'Your last backup was over a week ago.' : 'You haven\'t saved a backup yet.'}</span><button data-a="backup">Save one</button></div>`;
