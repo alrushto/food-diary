@@ -33,7 +33,7 @@ const multWords = m => { const map = { 0.25: '¼', 0.5: '½', 0.75: '¾', 1.5: '
 
 /* ---------- saving ---------- */
 let canSave = true;
-const blank = () => ({ v: 1, targets: [], foods: [], log: [], outputs: [], drinks: [], track: { drinks: false, output: false }, boostHidden: false, lastBackup: null, sample: false });
+const blank = () => ({ v: 1, targets: [], foods: [], log: [], outputs: [], drinks: [], track: { drinks: true, output: false }, e1: true, boostHidden: false, lastBackup: null, sample: false });
 function load() {
   try { const raw = localStorage.getItem(KEY); return raw ? Object.assign(blank(), JSON.parse(raw)) : blank(); }
   catch (_) { canSave = false; return blank(); }
@@ -42,6 +42,7 @@ let S = load();
 const GUESS = {"Premier Protein pancakes": "Breads and baking", "Lay's plain chips": "Snacks", "Pretzel crackers (Costco)": "Snacks", "Cedar Valley pita chips": "Snacks", "Soda crackers": "Snacks", "Cheese slice": "Cheese and dairy", "Old cheddar": "Cheese and dairy", "Marble cheese": "Cheese and dairy", "Brie": "Cheese and dairy", "Babybel": "Cheese and dairy", "Laughing Cow": "Cheese and dairy", "PC lactose-free Greek yogurt": "Cheese and dairy", "Deli ham": "Protein", "Smoked salmon": "Protein", "Renée's cucumber and dill dip": "Add-ons", "Hummus": "Add-ons", "Kirkland almond butter": "Add-ons", "Maple syrup": "Add-ons", "Becel avocado oil margarine": "Add-ons", "Good Protein vanilla": "Protein", "Good Protein chocolate": "Protein", "Good Protein unflavoured": "Protein", "RXBAR": "Protein", "Greek yogurt blueberry muffin": "Breads and baking", "Banana oatmeal muffin": "Breads and baking", "Energy ball": "Snacks", "Meat and cheese lasagna": "Meals", "Maple curry squash soup": "Meals", "Tea biscuit": "Breads and baking", "Bagel": "Breads and baking", "Hellmann's mayo": "Add-ons", "Butter chicken with rice and naan": "Meals", "Annie's mac and cheese": "Meals", "Kraft Dinner": "Meals", "Chapman's lactose-free sugar-free ice cream": "Cheese and dairy", "Banana": "Fruit"};
 S.foods.forEach(f => { if (!f.group && GUESS[f.name]) f.group = GUESS[f.name]; });
 S.drinks = S.drinks || []; if (!S.track) S.track = { drinks: false, output: (S.outputs || []).length > 0 };
+if (!S.e1) { S.track.drinks = true; S.e1 = true; }
 const trackOn = k => !!(S.track && S.track[k]);
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); canSave = true; } catch (_) { canSave = false; } }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
@@ -128,7 +129,9 @@ function render() {
       <div><label class="f" for="t-pro">Protein a day (g)</label><input class="in" id="t-pro" inputmode="decimal"></div></div><p class="err" id="t-err" role="alert"></p>
       <button class="go" data-a="setTargets">Save my targets</button></section>`;
   } else h += `<section class="card">${bars(t, tg)}</section>`;
-  h += '</div><div class="zone z2" aria-label="My menu and drinks">';
+  h += '</div>';
+  if (!trackOn('output') && !S.outputAsked && isToday) h += `<section class="card ask"><b>Do you have an ostomy?</b><p class="note" style="margin:4px 0 8px">The app can also log each emptying, with the time and how thick it was, next to your food and drinks. Looking back over your days can help you and your dietitian spot what makes a difference.</p><div class="two"><button class="go" data-a="outOn" style="margin:0">Turn on Output</button><button class="go alt" data-a="outNo" style="margin:0">No thanks</button></div><p class="note" style="margin:8px 0 0">You can change this any time in Settings, under What to track.</p></section>`;
+  h += '<div class="zone z2" aria-label="My menu and drinks">';
   h += `<div class="mh mhe" style="margin-top:2px"><span>My menu</span><button class="lk edb" data-a="editMenu" aria-pressed="${editMenu}">${editMenu ? 'Done' : 'Edit'}</button><small>${editMenu ? 'Tap a food to rename it, move it to another section, change its numbers or take it off your menu.' : 'Open a section, then tap a food to add it to today.'}</small></div>`;
   h += `<div class="srch">${icon.srch}<input id="q" type="search" placeholder="Search or add a food" value="${esc(query)}" autocomplete="off" aria-label="Search your foods or add a new one"></div><div id="results">${results()}</div>`;
 
@@ -1255,6 +1258,7 @@ function helpSheet() {
     <h3>Change something you logged</h3><p>Tap it under <b>Today so far</b> to change the amount, time or notes, add a topping, or remove it.</p>
     <h3>Change your menu</h3><p>Tap <b>Edit</b> next to My menu. Then tap a food to rename it, move it to another section, fix its numbers or take it off your menu. Tap <b>Done</b> when you're finished. <b>Browse food ideas</b> has 80+ common foods to add.</p>
     <h3>See how you're doing</h3><p>The bars at the top fill as you eat. Gold means you reached the target. The <b>Week</b> tab shows each day; tap a day for everything you had and a note about how it went.</p>
+    <h3>Drinks and Output</h3><p>Tap <b>Drinks</b> under your menu for quick buttons with the time. <b>Output</b> is for people with an ostomy: it logs each emptying with the time and thickness. Turn either one on or off in Settings, under What to track. A past day in the <b>Week</b> tab shows food, drinks and output together.</p>
     <h3>Keep your diary safe</h3><p>Your diary lives only on this phone. Save a backup file in Settings now and then, especially before getting a new phone.</p>
     <h3>A shortcut</h3><p>Pressing and holding a food on your menu opens its amount screen before adding it.</p></div>
     <button class="go" id="cl">Got it</button>`, sh => { $('#cl', sh).onclick = closeSheet; });
@@ -1285,7 +1289,7 @@ function settingsSheet() {
     $('#st', sh).onclick = () => { if (setTargets(num($('#sc', sh).value), num($('#sp', sh).value), $('#serr', sh))) { closeSheet(); render(); toast('Targets saved'); } };
     $('#bk', sh).onclick = () => backup($('#bmsg', sh));
     $('#trd', sh).onchange = ev => { S.track = S.track || {}; S.track.drinks = ev.target.checked; save(); render(); };
-    $('#tro', sh).onchange = ev => { S.track = S.track || {}; S.track.output = ev.target.checked; save(); render(); };
+    $('#tro', sh).onchange = ev => { S.track = S.track || {}; S.track.output = ev.target.checked; S.outputAsked = true; save(); render(); };
     $('#shm', sh).onclick = () => shareMenu($('#shmsg', sh));
     $('#dtb', sh).onclick = drinkTypesSheet;
     $('#ld', sh).onchange = e => restore(e.target.files[0], $('#bmsg', sh));
@@ -1406,6 +1410,8 @@ app.addEventListener('click', e => {
   else if (act === 'addPreset') { if (S.sample) clearSample(); addFoodsFrom(JSON.stringify(PRESET), { set textContent(v) { toast(v); } }); S.presetAdded = true; save(); render(); }
   else if (act === 'clearSample') clearSample();
   else if (act === 'oftenHide' || act === 'oftenShow') { S.oftenHide = act === 'oftenHide'; save(); render(); }
+  else if (act === 'outOn') { S.track.output = true; S.outputAsked = true; save(); render(); toast('Output is on. It has its own tab at the bottom.'); }
+  else if (act === 'outNo') { S.outputAsked = true; save(); render(); }
   else if (act === 'editMenu') { editMenu = !editMenu; render(); }
   else if (act === 'help') helpSheet();
   else if (act === 'installHide') { S.installHide = true; save(); render(); }
