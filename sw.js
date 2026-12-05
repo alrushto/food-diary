@@ -1,5 +1,5 @@
 /* Keeps the app working without a connection. Your diary is not stored here; it lives in the app's own storage on the phone. */
-const V = 'food-diary-r3-37';
+const V = 'food-diary-r3-40';
 const FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
