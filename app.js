@@ -476,12 +476,18 @@ async function browseSheet() {
   if (!LIST) { openSheet('<h2>Food ideas</h2><p class="sub">Getting the list ready...</p>'); await loadList(); if (!LIST) { openSheet('<h2>Food ideas</h2><p class="sub">The food list could not load. Try again later.</p>'); return; } }
   const items = ideaItems();
   const pick = new Set();
-  const draw = () => GROUPS.filter(g => items.some(x => x.g === g)).map(g => `<div class="mh" style="margin:12px 2px 4px">${g === 'Add-ons' ? 'Add-ons and toppings' : esc(g)}</div>` + items.filter(x => x.g === g).map(x =>
+  let showTake = false;
+  const BORDER = GROUPS.filter(g => g !== 'Takeout').concat('Takeout'), gName = g => g === 'Add-ons' ? 'Add-ons and toppings' : g;
+  const jump = () => `<div class="chips bzj">${BORDER.filter(g => items.some(x => x.g === g)).map(g => `<button class="chip" data-jump="${esc(g)}">${esc(gName(g))}</button>`).join('')}</div>`;
+  const draw = () => BORDER.filter(g => items.some(x => x.g === g)).map(g => (g === 'Takeout' && !showTake)
+    ? `<div class="mh" id="bz-${g.replace(/\W/g, '')}" style="margin:16px 2px 4px">Takeout<small>for when you order in</small></div><button class="go alt" data-showtake="1">Show ${items.filter(x => x.g === g).length} takeout dishes</button>`
+    : `<div class="mh" id="bz-${g.replace(/\W/g, '')}" style="margin:12px 2px 4px">${esc(gName(g))}</div>` + items.filter(x => x.g === g).map(x =>
     `<button class="row bz" data-bi="${x.k}" ${x.own ? 'disabled' : ''} aria-pressed="${!!x.own || pick.has(x.k)}"><span>${x.bang ? '<span class="bolt" title="Big boost for calories or protein">⚡</span> ' : ''}${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')).join('');
   openSheet(`<h2>Food ideas</h2><p class="sub">Tick the foods you have often, then add them to your menu. ⚡ marks the biggest boosts for calories or protein. Numbers are from the USDA food list. Ones marked "estimate" are built from USDA parts, so check them against your own portions.</p>
-    <div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzok" disabled>Tick foods to add</button></div>`, sh => {
+    ${jump()}<div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzok" disabled>Tick foods to add</button></div>`, sh => {
     const btn = $('#bzok', sh), upd = () => { btn.disabled = !pick.size; btn.textContent = pick.size ? `Add ${pick.size} to my menu` : 'Tick foods to add'; };
-    $('#bzl', sh).onclick = ev => { const b = ev.target.closest('[data-bi]'); if (!b || b.disabled) return; const k = +b.dataset.bi; pick.has(k) ? pick.delete(k) : pick.add(k); b.setAttribute('aria-pressed', pick.has(k)); upd(); };
+    sh.querySelectorAll('[data-jump]').forEach(j => j.onclick = () => { if (j.dataset.jump === 'Takeout' && !showTake) { showTake = true; $('#bzl', sh).innerHTML = draw(); } const t = $('#bz-' + j.dataset.jump.replace(/\W/g, ''), sh); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    $('#bzl', sh).onclick = ev => { if (ev.target.closest('[data-showtake]')) { showTake = true; $('#bzl', sh).innerHTML = draw(); return; } const b = ev.target.closest('[data-bi]'); if (!b || b.disabled) return; const k = +b.dataset.bi; pick.has(k) ? pick.delete(k) : pick.add(k); b.setAttribute('aria-pressed', pick.has(k)); upd(); };
     btn.onclick = () => { items.filter(x => pick.has(x.k)).forEach(addIdea);
       S.starterDone = true; save(); closeSheet(); render(); toast(`${pick.size} foods added to your menu`); };
   });
