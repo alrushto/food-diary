@@ -208,6 +208,57 @@ function patChart(days) {
   const dots = pts.map(p => `<circle cx="${x(idx.get(p.d)).toFixed(1)}" cy="${y(p.avg).toFixed(1)}" r="4" fill="var(--pro)" stroke="var(--surf)" stroke-width="2"><title>${esc(shortDate(p.d))}: ${esc(consOf(Math.round(p.avg)))}, average ${fmt1(p.avg)}, ${p.n} ${p.n === 1 ? 'emptying' : 'emptyings'}</title></circle>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Consistency each day, with a 7-day average line" style="display:block;overflow:visible;margin:6px 0 2px">${grid}${lab}<path d="${line}" fill="none" stroke="var(--pro)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
     <p class="note" style="margin:0">Dots: each day's average. Line: the 7-day average. Higher is thicker.</p>`; }
+// part 2: foods and drinks worth a look, and things to ask about. Hospital lists are quoted, never turned into instructions.
+const UCLH = 'https://www.uclh.nhs.uk/patients-and-visitors/patient-information-pages/dietary-advice-patients-ileostomy';
+const SOUTHLAKE = 'https://uhn.ca/PrincessMargaret/Networks/Documents/Southlake/Managing_High_Output_Ostomy_SL.pdf';
+const THICKEN = [[/potato(?!.*skin)(?!.*chip)/, 'potatoes'], [/white bread|toast|bagel|white roll|english muffin/, 'white bread or toast'], [/pasta|noodle|macaroni|spaghetti/, 'white pasta or noodles'], [/\brice\b(?!.*brown)/, 'white rice'], [/banana/, 'bananas'], [/porridge|oatmeal|\boats?\b|cream of wheat/, 'porridge'], [/potato chips|crisps|lay's/, 'crisps (potato chips)'], [/peanut butter/, 'smooth peanut butter'], [/cheddar|mozzarella|babybel|laughing cow|cheese string|mild cheese|cottage cheese|brie/, 'mild cheese'], [/applesauce|apple sauce/, 'applesauce'], [/tapioca/, 'tapioca pudding'], [/marshmallow/, 'marshmallows']];
+const LOOSEN = [[/coffee|espresso|\btea\b|cola|energy drink/, 'caffeine'], [/beer|wine|alcohol|vodka|rum|whisk/, 'alcohol'], [/chocolate|cocoa/, 'large amounts of chocolate'], [/orange|grapefruit|lemon|lime|citrus|clementine|mandarin/, 'citrus'], [/spicy|chili|chilli|curry|sriracha|hot sauce|jalape/, 'spicy food'], [/salad|lettuce|raw/, 'raw vegetables'], [/grape/, 'grapes or grape juice'], [/prune/, 'prunes'], [/green bean|beans, snap/, 'green beans'], [/spinach/, 'spinach'], [/lentil|chickpea|kidney bean|black bean|baked bean|pulses/, 'pulses (beans and lentils)']];
+const listHit = (L, nm) => { const n = nm.toLowerCase(); const m = L.find(([r]) => r.test(n)); return m ? m[1] : null; };
+const atMs = (d, t) => new Date(`${d}T${t || '12:00'}`).getTime();
+function patFoods(days, ranked) {
+  const keep = new Set(days.map(x => x.d)), outs = (S.outputs || []).filter(o => keep.has(o.date) && o.score), H = 3600e3;
+  let h = `<div class="mh" role="heading" aria-level="2">Worth a look: foods and drinks<small>output 2 to 8 hours after</small></div>`;
+  if (outs.length < 8) return h + `<div class="ls"><p class="empty">Shows once you have more output logged next to your food. Keep going as you are.</p></div>` + patTips([], ranked, null);
+  const overall = outs.reduce((s, o) => s + o.score, 0) / outs.length, om = outs.map(o => [atMs(o.date, o.time), o]);
+  const per = new Map();
+  const eat = (key, name, d, t) => { if (!per.has(key)) per.set(key, { name, days: new Set(), eats: [] }); const r = per.get(key); r.days.add(d); r.eats.push([d, t]); };
+  S.log.filter(e => keep.has(e.date)).forEach(e => allParts(e).forEach(p => { const f = p.foodId ? food(p.foodId) : null; if (f && isBuild(f.kind)) return; if (isBuild(p.kind)) return; eat('f:' + (p.foodId || p.name.toLowerCase()), f ? f.name : p.name, e.date, e.time); }));
+  (S.drinks || []).filter(x => keep.has(x.date)).forEach(x => eat('d:' + x.type, drinkName(x), x.date, x.time));
+  const rows = [];
+  per.forEach((r, key) => { if (r.days.size < 4) return; const seen = new Map(), byDay = new Map();
+    r.eats.forEach(([d, t]) => { const t0 = atMs(d, t); om.forEach(([ms, o]) => { if (ms >= t0 + 2 * H && ms <= t0 + 8 * H) { seen.set(o.id, o); if (!byDay.has(d)) byDay.set(d, new Map()); byDay.get(d).set(o.id, o); } }); });
+    if (seen.size < 3) return; const os = [...seen.values()], avg = os.reduce((s, o) => s + o.score, 0) / os.length;
+    if (Math.abs(avg - overall) >= 1.5) rows.push({ key, name: r.name, n: r.days.size, avg, byDay }); });
+  const thick = rows.filter(x => x.avg > overall).sort((p, q) => q.avg - p.avg).slice(0, 3), thin = rows.filter(x => x.avg < overall).sort((p, q) => p.avg - q.avg).slice(0, 3);
+  const row = x => `<details class="pfood"><summary><b>${esc(x.name)}</b> <span class="note">(${x.n} days, ${x.n >= 7 ? 'steadier hint' : 'early hint'})</span><br><span>Output after it averaged ${fmt1(x.avg)} (${esc(consOf(Math.round(x.avg)).toLowerCase())}). Your overall average: ${fmt1(overall)}.</span></summary>
+    <ul>${[...x.byDay.entries()].sort((p, q) => p[0] < q[0] ? 1 : -1).map(([d, m]) => { const v = [...m.values()]; return `<li><button class="lk" data-a="patDay" data-d="${d}" style="min-height:36px;padding:0">${esc(shortDate(d))}</button>: ${v.length} after, averaging ${fmt1(v.reduce((s, o) => s + o.score, 0) / v.length)}</li>`; }).join('')}</ul></details>`;
+  h += `<section class="card">${thick.length ? `<p class="note" style="margin:0 0 4px">Thicker after</p>${thick.map(row).join('')}` : ''}${thin.length ? `<p class="note" style="margin:${thick.length ? 12 : 0}px 0 4px">Thinner after</p>${thin.map(row).join('')}` : ''}
+    ${!thick.length && !thin.length ? '<p style="margin:0">Nothing stands out yet. A food shows here once you\'ve had it on 4 or more days and the output after it differs from your average by 1.5 points or more.</p>' : ''}`;
+  // drinks near meals (30 minutes, from the Southlake leaflet)
+  let near = null; const meals = S.log.filter(e => keep.has(e.date));
+  if ((S.drinks || []).length) { const dayAvg = new Map(); days.filter(x => x.n).forEach(x => dayAvg.set(x.d, x.avg));
+    const nearDays = new Set((S.drinks || []).filter(x => keep.has(x.date) && meals.some(e => e.date === x.date && Math.abs(atMs(e.date, e.time) - atMs(x.date, x.time)) <= 30 * 60e3)).map(x => x.date));
+    const A = [...dayAvg].filter(([d]) => nearDays.has(d)).map(x => x[1]), B = [...dayAvg].filter(([d]) => !nearDays.has(d)).map(x => x[1]);
+    if (A.length >= 3 && B.length >= 3) { near = { a: A.reduce((s, v) => s + v, 0) / A.length, b: B.reduce((s, v) => s + v, 0) / B.length }; h += `<p style="margin:12px 0 0">Days with a drink within 30 minutes of a meal: output averaged ${fmt1(near.a)}. Other days: ${fmt1(near.b)}.</p>`; } }
+  h += `<p class="note" style="margin:12px 0 0">These are things to look into, not proof. Foods eaten together, drinks, medicines, timing and how you're feeling all play a part.</p></section>`;
+  return h + patTips(rows, ranked, near);
+}
+function patTips(rows, ranked, near) {
+  const tips = [], hid = S.hideTips || {};
+  if (ranked.length >= 4) { const best = ranked.slice(0, 3), names = best.map(x => new Set(entriesOn(x.d).flatMap(e => allParts(e).map(p => { const f = p.foodId ? food(p.foodId) : null; return (f ? f.name : p.name) || ''; }))));
+    const worst = ranked.slice(-3).map(x => new Set(entriesOn(x.d).flatMap(e => allParts(e).map(p => { const f = p.foodId ? food(p.foodId) : null; return (f ? f.name : p.name) || ''; }))));
+    // only foods that set the best days apart: on all of them, and not on most of the hardest days
+    const common = [...names[0]].filter(n => names.every(s => s.has(n)) && worst.filter(s => s.has(n)).length < 2).map(n => [n, listHit(THICKEN, n)]).filter(x => x[1]);
+    if (common.length) { const lab = [...new Set(common.map(x => x[1]))].slice(0, 2); tips.push({ k: 'best-' + lab.join(), t: `Hmm, interesting: your ${best.length} best days all had ${lab.join(' and ')}.`, s: `UCLH lists ${lab.length > 1 ? 'both' : 'it'} among foods that may thicken output.`, src: UCLH, sn: 'UCLH, dietary advice for patients with an ileostomy' }); } }
+  const thinRow = rows.filter(x => listHit(LOOSEN, x.name)).sort((p, q) => p.avg - q.avg)[0];
+  if (thinRow && thinRow.avg < (S.outputs || []).reduce((s, o) => s + o.score, 0) / Math.max(1, (S.outputs || []).length)) { const l = listHit(LOOSEN, thinRow.name); tips.push({ k: 'loose-' + thinRow.key, t: `Hmm: output after ${thinRow.name.toLowerCase()} tends to be thinner for you (averaging ${fmt1(thinRow.avg)}).`, s: `UCLH lists ${l} among things that may loosen output.`, src: UCLH, sn: 'UCLH, dietary advice for patients with an ileostomy' }); }
+  if (near && near.b - near.a >= 1) tips.push({ k: 'drinks-near', t: `Interesting: on days you had a drink within 30 minutes of a meal, output averaged ${fmt1(near.a)}, compared with ${fmt1(near.b)} on other days.`, s: 'A Southlake leaflet suggests waiting 30 minutes before and after meals to drink.', src: SOUTHLAKE, sn: 'Southlake Regional Health Centre, managing a high output ostomy' });
+  const show = tips.filter(x => !hid[x.k]).slice(0, 3);
+  let h = `<div class="mh" role="heading" aria-level="2">Worth noticing<small>from your own diary</small></div>`;
+  h += show.length ? show.map(x => `<section class="card ptip"><p style="margin:0;font-weight:600">${esc(x.t)}</p><p class="note" style="margin:4px 0 0">${esc(x.s)}</p><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px"><a class="lk" href="${x.src}" target="_blank" rel="noopener" style="padding:8px 0;min-height:auto">Source: ${esc(x.sn)}</a><button class="lk" data-a="hideTip" data-k="${esc(x.k)}" style="color:var(--mut);padding:8px 0;min-height:auto">Hide this tip</button></div></section>`).join('')
+    : `<div class="ls"><p class="empty">Nothing to suggest yet. Notes appear here when something in your diary stands out.</p></div>`;
+  return h + `<p class="note" style="margin:8px 2px 0">These come from your own diary, with what a hospital leaflet says where it fits. They aren't medical advice.</p>`;
+}
 function renderPatterns() {
   const span = S.patSpan || 14, days = patDays(span), od = days.filter(x => x.n);
   let h = `<header class="top"><h1>Patterns<span class="d">Worked out on this phone from your diary</span></h1><button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>
@@ -234,7 +285,7 @@ function renderPatterns() {
   const cnt = [wt.length ? `Protein target reached on ${wt.filter(x => x.pro >= x.tg.pro).length} of ${wt.length} days.` : '', wt.length ? `Calorie target reached on ${wt.filter(x => x.cal >= x.tg.cal).length} of ${wt.length} days.` : '',
     `Output logged on ${od.length} of ${days.length} days.`, dk.length ? `Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.` : ''].filter(Boolean);
   h += `<div class="mh" role="heading" aria-level="2">The last ${span === 90 ? '3 months' : span / 7 + ' weeks'}</div><section class="card"><ul class="pcnt">${cnt.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.</p></section>`;
-  h += `<p class="note" style="margin:14px 2px 0">Coming next: foods and drinks worth a look, and things to ask your dietitian about. These are patterns to look into, not proof.</p>`;
+  h += patFoods(days, ranked);
   paint(h + tabBar());
 }
 /* ---------- Week tab: 7 days at a glance, tap one for its full page ---------- */
@@ -1721,6 +1772,7 @@ app.addEventListener('click', e => {
   else if (act === 'wkPrev') { weekEnd = addDays(weekEnd, -7); render(); }
   else if (act === 'wkNext') { weekEnd = addDays(weekEnd, 7); if (weekEnd > todayStr()) weekEnd = todayStr(); render(); }
   else if (act === 'dayBack') { viewDay = null; if (dayFrom) { tab = dayFrom; dayFrom = null; } render(); window.scrollTo(0, 0); }
+  else if (act === 'hideTip') { S.hideTips = S.hideTips || {}; S.hideTips[a.dataset.k] = 1; save(); render(); toast('Tip hidden', () => { delete S.hideTips[a.dataset.k]; save(); render(); }); }
   else if (act === 'patSpan') { S.patSpan = +a.dataset.n; save(); render(); }
   else if (act === 'patDay') { dayFrom = 'patterns'; tab = 'week'; viewDay = a.dataset.d; render(); window.scrollTo(0, 0); }
   else if (act === 'dayEdit') { day = viewDay; viewDay = null; tab = 'today'; render(); window.scrollTo(0, 0); }
