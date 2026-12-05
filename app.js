@@ -87,6 +87,7 @@ const icon = {
   back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   fwd: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
   gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
+  pat: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-7"/><circle cx="20" cy="7" r="1.2"/></svg>',
   day: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 11h16M5 11a7 7 0 0 0 14 0"/><path d="M9 5c0 2 2 2 2 4M14 4c0 2 2 2 2 4"/></svg>',
   week: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   out: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V6M16 20v-8M21 20H3"/></svg>',
@@ -113,7 +114,8 @@ function installKind() {
 }
 const needsInstall = () => !!installKind();
 function render() {
-  if (tab === 'output' && !trackOn('output')) tab = 'today';
+  if ((tab === 'output' || tab === 'patterns') && !trackOn('output')) tab = 'today';
+  if (tab === 'patterns') { renderPatterns(); return; }
   if (tab === 'output') { renderOutput(); return; }
   if (tab === 'week') { viewDay ? renderDay() : renderWeek(); return; }
   const isToday = day === todayStr(), tg = targetFor(day), list = entriesOn(day), t = dayTotals(day);
@@ -148,7 +150,7 @@ function render() {
   h += `<div class="srch">${icon.srch}<input id="q" type="search" placeholder="Search or add a food" value="${esc(query)}" autocomplete="off" aria-label="Search your foods or add a new one"></div><div id="results">${results()}</div>`;
 
   const menu = menuFoods();
-  if (!menu.some(f => !f.kind) && !S.log.length && !S.starterDone && !PRESET) h += `<section class="card"><b style="font-size:calc(var(--u)*17)">Start your menu</b><p class="note" style="margin:6px 0 8px">Your menu holds the foods you have often, so logging them is one tap. Pick a way to begin. You can add, change or remove foods any time.</p>
+  if (!menu.some(f => !f.kind) && !S.log.length && !S.starterDone && !PRESET && LISTERR) h += `<section class="card"><b style="font-size:calc(var(--u)*17)">Start your menu</b><p class="note" style="margin:6px 0 8px">Your menu holds the foods you have often, so logging them is one tap. Pick a way to begin. You can add, change or remove foods any time.</p>
     <button class="go" data-a="starter">Start with 16 everyday foods</button><p class="note" style="margin:2px 0 8px">Eggs, Greek yogurt, cheddar, milk, peanut butter, banana, apple, toast, oats, rice, chicken, tuna, almonds and more, with numbers from the USDA food list.</p>
     <label class="go alt" style="text-align:center;cursor:pointer">Load a menu someone shared<input type="file" id="ldm" accept=".json,application/json" hidden></label>
     <button class="go alt" data-a="starterSkip">Start with an empty menu</button><p class="note" id="stmsg" role="status"></p></section>`;
@@ -158,7 +160,7 @@ function render() {
       : `<div class="often"><div class="oh" role="heading" aria-level="2">Often<small>your top 6, last 2 weeks</small><button class="lk" data-a="oftenHide" aria-expanded="true" style="margin-left:auto;font-size:calc(var(--u)*13);min-height:36px">Close ⌃</button></div><div class="mn">${often.map(f => `<button class="tile" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}</div></div>`; }
   h += GROUPS.map(g => { const L = menu.filter(f => groupOf(f) === g).sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name)); if (!L.length) return '';
     const showHead = menu.some(f => groupOf(f) !== 'Other'), open = !showHead || (S.openGroups || []).includes(g);
-    const tiles = `<div class="mn">${L.map(f => `<button class="tile${editMenu ? ' ed' : ''}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}</div>`;
+    const tiles = `<div class="mn">${L.map(f => `<button class="tile${editMenu ? ' ed' : ''}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}${g !== 'Build a meal' && showHead ? `<button class="tile add" data-addin="${esc(g)}">+ Add to ${esc(g)}<small>puts it on your menu</small></button>` : ''}</div>`;
     if (!showHead) return tiles;
     if (!open) return `<button class="gh" data-grp="${esc(g)}" aria-expanded="false"><span>${esc(g)} <small>${L.length}</small></span><span class="chev" aria-hidden="true">Open ⌄</span></button>`;
     return `<div class="grp"><button class="gh" data-grp="${esc(g)}" aria-expanded="true"><span>${esc(g)} <small>${L.length}</small></span><span class="chev">Close ⌃</span></button>${tiles}${L.length > 4 ? `<button class="gclose" data-grp="${esc(g)}">Close ${esc(g)} ⌃</button>` : ''}</div>`; }).join('');
@@ -178,7 +180,7 @@ function render() {
   paint(h + tabBar());
 }
 function tabBar() {
-  return `<nav class="tabs" aria-label="Sections"><button data-tab="today" aria-current="${tab === 'today' ? 'page' : 'false'}">${icon.day}Today</button><button data-tab="week" aria-current="${tab === 'week' ? 'page' : 'false'}">${icon.week}Week</button>${trackOn('output') ? `<button data-tab="output" aria-current="${tab === 'output' ? 'page' : 'false'}">${icon.out}Output</button>` : ''}</nav>`;
+  return `<nav class="tabs" aria-label="Sections"><button data-tab="today" aria-current="${tab === 'today' ? 'page' : 'false'}">${icon.day}Today</button><button data-tab="week" aria-current="${tab === 'week' ? 'page' : 'false'}">${icon.week}Week</button>${trackOn('output') ? `<button data-tab="output" aria-current="${tab === 'output' ? 'page' : 'false'}">${icon.out}Output</button><button data-tab="patterns" aria-current="${tab === 'patterns' ? 'page' : 'false'}">${icon.pat}Patterns</button>` : ''}</nav>`;
 }
 
 /* ---------- rows for logged food: short on Today, full on the day page ---------- */
@@ -186,6 +188,55 @@ const shortRow = e => { const x = (e.parts || []).length, sm = isBuild(e.kind);
   return `<button class="row cmp" data-entry="${e.id}"><span class="t">${time12(e.time)}</span><span class="nm">${esc(e.name)}${x && !sm ? ` <small>+ ${x} more</small>` : ''}</span><span class="n">${fmt(sumOf(e, 'cal'))} cal · ${fmt1(sumOf(e, 'pro'))} g</span></button>`; };
 const fullRow = e => `<button class="row" data-entry="${e.id}"><span><span class="t">${time12(e.time)}</span>${esc(e.name)}${!isBuild(e.kind) && (e.parts || []).length ? ' <b style="font-weight:500;color:var(--mut)">+ ' + esc(e.parts.map(p => p.name).join(', ')) + '</b>' : ''}${entryEst(e) ? '<em class="e">estimate</em>' : ''}<small>${isBuild(e.kind) ? esc(e.parts.map(p => (p.portion ? p.portion + ' ' : '') + p.name).join(' · ')) : esc(e.portion) + (e.parts || []).map(p => ' · ' + esc(p.portion) + ' ' + esc(p.name)).join('')}</small>${e.notes.map(n => `<span class="tg">${esc(n)}</span>`).join('')}</span><span class="n">${fmt(sumOf(e, 'cal'))} cal<br>${fmt1(sumOf(e, 'pro'))} g</span></button>`;
 
+/* ---------- Patterns tab (part 1): worked out on the phone each time it opens, from the saved diary. Nothing is sent anywhere. ----------
+   Rules from docs/patterns-page-design.md: output is read only on days with at least one emptying logged; days marked skip/odd are left out;
+   trend needs 4 output days in each of the last two weeks and a difference of 1 point or more; days are ranked only with 2 or more emptyings. */
+let dayFrom = null;
+function patDays(n) {
+  const out = []; for (let i = n - 1; i >= 0; i--) { const d = addDays(todayStr(), -i); if (dayMarkOf(d)) continue;
+    const os = (S.outputs || []).filter(o => o.date === d && o.score), L = entriesOn(d), t = dayTotals(d), ml = drinksOn(d).reduce((s, x) => s + (x.ml || 0), 0);
+    out.push({ d, n: os.length, avg: os.length ? os.reduce((s, o) => s + o.score, 0) / os.length : null, food: L.length, cal: t.cal, pro: t.pro, tg: targetFor(d), ml }); }
+  return out; }
+function patChart(days) {
+  const pts = days.filter(x => x.avg != null); if (pts.length < 2) return '';
+  const W = 340, H = 150, l = 30, r = 8, tp = 10, bt = 22, x = i => l + (W - l - r) * (days.length === 1 ? 0.5 : i / (days.length - 1)), y = v => tp + (H - tp - bt) * (1 - (v - 1) / 9);
+  const idx = new Map(days.map((dd, i) => [dd.d, i]));
+  const roll = pts.map(p => { const from = addDays(p.d, -6), w = pts.filter(q => q.d >= from && q.d <= p.d); return [p.d, w.reduce((s, q) => s + q.avg, 0) / w.length]; });
+  const line = roll.map(([d, v], i) => `${i ? 'L' : 'M'}${x(idx.get(d)).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const grid = [[2, 'Watery'], [4, 'Loose'], [7, 'Thick'], [9, 'Formed']].map(([v, w]) => `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${l - 4}" y="${y(v) + 3.5}" text-anchor="end" font-size="10" fill="var(--mut)">${w}</text>`).join('');
+  const lab = [days[0], days[days.length - 1]].map((dd, k) => `<text x="${k ? W - r : l}" y="${H - 6}" text-anchor="${k ? 'end' : 'start'}" font-size="10" fill="var(--mut)">${esc(shortDate(dd.d))}</text>`).join('');
+  const dots = pts.map(p => `<circle cx="${x(idx.get(p.d)).toFixed(1)}" cy="${y(p.avg).toFixed(1)}" r="4" fill="var(--pro)" stroke="var(--surf)" stroke-width="2"><title>${esc(shortDate(p.d))}: ${esc(consOf(Math.round(p.avg)))}, average ${fmt1(p.avg)}, ${p.n} ${p.n === 1 ? 'emptying' : 'emptyings'}</title></circle>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Consistency each day, with a 7-day average line" style="display:block;overflow:visible;margin:6px 0 2px">${grid}${lab}<path d="${line}" fill="none" stroke="var(--pro)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
+    <p class="note" style="margin:0">Dots: each day's average. Line: the 7-day average. Higher is thicker.</p>`; }
+function renderPatterns() {
+  const span = S.patSpan || 14, days = patDays(span), od = days.filter(x => x.n);
+  let h = `<header class="top"><h1>Patterns<span class="d">Worked out on this phone from your diary</span></h1><button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>
+    <div class="seg" style="margin-bottom:10px">${[[14, '2 weeks'], [28, '4 weeks'], [90, '3 months']].map(([n, w]) => `<button data-a="patSpan" data-n="${n}" aria-pressed="${span === n}">${w}</button>`).join('')}</div>`;
+  // 1. how it's going
+  const wk = (a0, a1) => { const w = patDays(14).filter(x => x.n && x.d >= addDays(todayStr(), -a1) && x.d <= addDays(todayStr(), -a0)); return w.length >= 4 ? w.reduce((s, x) => s + x.avg, 0) / w.length : null; };
+  const now = wk(0, 6), before = wk(7, 13);
+  const say = now == null || before == null ? 'Not enough days yet. Log output on 4 days in each of the last two weeks to see a trend.'
+    : now - before >= 1 ? `Thicker this week than last week (average ${fmt1(now)}, up from ${fmt1(before)}).`
+    : before - now >= 1 ? `A bit thinner this week (average ${fmt1(now)}, down from ${fmt1(before)}).` : `About the same as last week (average ${fmt1(now)}).`;
+  const perDay = od.length ? od.reduce((s, x) => s + x.n, 0) / od.length : 0;
+  h += `<section class="card"><b>How it's going</b><p style="margin:6px 0 0">${esc(say)}</p>${patChart(days)}
+    ${od.length ? `<p class="note" style="margin:8px 0 0">About ${fmt1(perDay)} emptyings a day, on the ${od.length} ${od.length === 1 ? 'day' : 'days'} you logged output.</p>` : ''}
+    ${od.length ? `<details class="more"><summary>See the numbers</summary><table class="ptab"><thead><tr><th>Day</th><th>Consistency</th><th>Emptyings</th></tr></thead><tbody>${od.slice().reverse().map(x => `<tr><td>${esc(shortDate(x.d))}</td><td>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)})</td><td>${x.n}</td></tr>`).join('')}</tbody></table></details>` : ''}</section>`;
+  // 2. better and harder days
+  const ranked = od.filter(x => x.n >= 2).sort((p, q) => Math.abs(p.avg - q.avg) > 0.5 ? q.avg - p.avg : p.n - q.n);
+  const drow = x => `<button class="row" data-a="patDay" data-d="${x.d}"><span><b>${esc(x.d === todayStr() ? 'Today' : parseD(x.d).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' }))}</b><small>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)}) · ${x.n} emptyings${x.food ? ` · ${fmt(x.cal)} cal, ${fmt1(x.pro)} g protein` : ''}${x.ml ? ` · ${mlText(x.ml)} drinks` : ''}</small></span><span class="n">›</span></button>`;
+  h += `<div class="mh" role="heading" aria-level="2">Better days and harder days<small>tap one to see what you had</small></div>`;
+  if (ranked.length >= 4) { const k = Math.min(3, Math.floor(ranked.length / 2));
+    h += `<div class="ls"><p class="note" style="margin:8px 0 2px">Thickest output</p>${ranked.slice(0, k).map(drow).join('')}</div><div class="ls" style="margin-top:8px"><p class="note" style="margin:8px 0 2px">Thinnest output</p>${ranked.slice(-k).reverse().map(drow).join('')}</div>`; }
+  else h += `<div class="ls"><p class="empty">Shows once you have 4 days with at least 2 emptyings logged. You have ${ranked.length} so far.</p></div>`;
+  // 3. counts, never streaks
+  const fd = days.filter(x => x.food && x.d !== todayStr()), wt = fd.filter(x => x.tg), dk = days.filter(x => x.ml && x.d !== todayStr());
+  const cnt = [wt.length ? `Protein target reached on ${wt.filter(x => x.pro >= x.tg.pro).length} of ${wt.length} days.` : '', wt.length ? `Calorie target reached on ${wt.filter(x => x.cal >= x.tg.cal).length} of ${wt.length} days.` : '',
+    `Output logged on ${od.length} of ${days.length} days.`, dk.length ? `Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.` : ''].filter(Boolean);
+  h += `<div class="mh" role="heading" aria-level="2">The last ${span === 90 ? '3 months' : span / 7 + ' weeks'}</div><section class="card"><ul class="pcnt">${cnt.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.</p></section>`;
+  h += `<p class="note" style="margin:14px 2px 0">Coming next: foods and drinks worth a look, and things to ask your dietitian about. These are patterns to look into, not proof.</p>`;
+  paint(h + tabBar());
+}
 /* ---------- Week tab: 7 days at a glance, tap one for its full page ---------- */
 // a day can be marked 'skip' (didn't track it all) or 'odd' (fasting or an unusual day): it stays in the diary but is left out of counts and patterns
 const dayMarkOf = d => (S.dayMark || {})[d] || null;
@@ -367,12 +418,12 @@ function setUsual(f, i, label, g) {
   if (x[3] != null) f.fat = x[3] * g / 100; if (x[4] != null) f.sod = x[4] * g / 100; if (x[5] != null) f.pot = x[5] * g / 100;
   f.portions = listMeasures(i).filter(m => m[0] !== label).map(m => ({ name: m[0], mult: m[1] / g }));
 }
-async function addStarter() {
+async function addStarter(first) {
   const msg = $('#stmsg'); if (msg) msg.textContent = 'Adding...';
   await loadList(); if (!LIST) { if (msg) msg.textContent = 'The food list could not load. Try again, or start with an empty menu.'; return; }
-  let n = 0; STARTER.forEach(([nm, g, label, gr]) => { const i = LIST.foods.findIndex(x => x[0] === nm); if (i < 0) return; const f = ensureListFood(i); f.once = false; f.group = g; setUsual(f, i, label, gr); n++; });
+  let n = 0; STARTER.forEach(([nm, g, label, gr]) => { const i = LIST.foods.findIndex(x => x[0] === nm); if (i < 0) return; const f = ensureListFood(i); f.once = false; delete f.removed; f.group = g; setUsual(f, i, label, gr); n++; });
   const cnt = {}; menuFoods().filter(f => !f.kind).forEach(f => { const g = groupOf(f); cnt[g] = (cnt[g] || 0) + 1; }); const big = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0];
-  S.starterDone = true; S.openGroups = big ? [big] : []; save(); render(); toast(`${n} foods added to your menu. Tap one to add it to today.`);
+  S.starterDone = true; S.openGroups = big ? [big] : []; save(); closeSheet(); render(); toast(first ? `${n} everyday foods are on your menu to start. Tap one to add it to today, or tap Edit to take any off.` : `${n} everyday foods are on your menu.`);
 }
 
 // more ideas for Browse: everyday meals, snacks and toppings. Plain arrays are USDA list foods.
@@ -527,7 +578,8 @@ async function browseSheet() {
     : `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:12px 2px 4px">${esc(gName(g))}</div>` + items.filter(x => x.g === g).map(x =>
     `<button class="row bz" data-bi="${x.k}" ${x.own ? 'disabled' : ''} aria-pressed="${!!x.own || pick.has(x.k)}"><span>${x.bang ? '<span class="bolt" title="Big boost for calories or protein">⚡</span> ' : ''}${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')).join('');
   openSheet(`<h2>Food ideas</h2><p class="sub">Tick the foods you have often, then add them to your menu. ⚡ marks the biggest boosts for calories or protein. Numbers are from the USDA food list. Ones marked "estimate" are built from USDA parts, so check them against your own portions.</p>
-    ${jump()}<div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzok" disabled>Tick foods to add</button></div>`, sh => {
+    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? '<button class="go alt" id="bzst" style="margin:0 0 8px">Add the 16 everyday foods</button>' : ''}${jump()}<div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzok" disabled>Tick foods to add</button></div>`, sh => {
+    const bst = $('#bzst', sh); if (bst) bst.onclick = () => addStarter();
     const btn = $('#bzok', sh), upd = () => { btn.disabled = !pick.size; btn.textContent = pick.size ? `Add ${pick.size} to my menu` : 'Tick foods to add'; };
     sh.querySelectorAll('[data-jump]').forEach(j => j.onclick = () => { if (j.dataset.jump === 'Takeout' && !showTake) { showTake = true; $('#bzl', sh).innerHTML = draw(); } const t = $('#bz-' + j.dataset.jump.replace(/\W/g, ''), sh); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $('#bzl', sh).onclick = ev => { if (ev.target.closest('[data-showtake]')) { showTake = true; $('#bzl', sh).innerHTML = draw(); return; } const b = ev.target.closest('[data-bi]'); if (!b || b.disabled) return; const k = +b.dataset.bi; pick.has(k) ? pick.delete(k) : pick.add(k); b.setAttribute('aria-pressed', pick.has(k)); upd(); };
@@ -700,7 +752,7 @@ function boostSheet() {
   const menu = menuFoods().filter(f => !f.kind && (f.boost || BOOST_GROUPS.includes(groupOf(f)))).sort((a, b) => GROUPS.indexOf(groupOf(a)) - GROUPS.indexOf(groupOf(b)) || a.name.localeCompare(b.name));
   const st = f => f.boost ? 'pin' : f.boostUntil && f.boostUntil >= todayStr() ? 'week' : f.noBoost ? 'no' : 'auto';
   const draw = () => menu.map(f => `<div class="bsr"><span>${esc(f.name)}<small>${tileNums(f)}${st(f) === 'week' ? ` · until ${esc(shortDate(f.boostUntil))}` : ''}</small></span><div class="seg sm" data-id="${f.id}">${[['auto', 'App picks'], ['week', 'This week'], ['pin', 'Always'], ['no', 'Never']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${st(f) === v}">${l}</button>`).join('')}</div></div>`).join('');
-  openSheet(`<h2>Quick boost foods</h2><p class="sub">Quick boost suggests 3 foods that need no cooking. It isn't random: it picks the ones that give the most calories and protein, leaning toward whichever you're behind on. Meals and add-ons are left out.</p><p class="note" style="margin:0 0 8px"><b>App picks:</b> it may or may not show up. <b>This week:</b> for something you have on hand right now, like energy balls. It's always one of the 3 for 7 days, then goes back to App picks. <b>Always:</b> always one of the 3. <b>Never:</b> never suggested.</p><div id="bsl">${draw()}</div><button class="go" id="bsd">Done</button>`, sh => {
+  openSheet(`<h2>Quick boost foods</h2><p class="sub">Quick boost suggests 3 foods that need no cooking. It isn't random: it picks the ones that give the most calories and protein, leaning toward whichever you're behind on. Meals and add-ons are left out.</p><p class="note" style="margin:0 0 8px"><b>App picks:</b> it may or may not show up. <b>This week:</b> for something you have on hand right now, like energy balls. It's always one of the 3 for 7 days, then goes back to App picks. <b>Always:</b> always one of the 3. <b>Never:</b> never suggested.</p><div id="bsl">${draw()}</div><div class="stick"><button class="go" id="bsd">Done</button></div>`, sh => {
     sh.querySelector('#bsl').onclick = e => { const btn = e.target.closest('[data-v]'); if (!btn) return; const f = food(btn.parentElement.dataset.id), v = btn.dataset.v;
       const keeps = x => x.boost || (x.boostUntil && x.boostUntil >= todayStr());
       if ((v === 'pin' || v === 'week') && !keeps(f) && S.foods.filter(x => keeps(x) && !x.once && !x.removed).length >= 3) { toast('Up to 3 foods can be on Always or This week. Set one back to App picks first.'); return; }
@@ -1302,6 +1354,7 @@ function entrySheet(eid) {
 function addToSheet(eid, q) {
   const e = S.log.find(x => x.id === eid); if (!e) return;
   e.parts = e.parts || [];
+  let allAdd = false; // your 12 most used add-ons show first; the rest fold behind "Show all"
   const total = () => `${fmt(sumOf(e, 'cal'))} cal · ${fmt1(sumOf(e, 'pro'))} g protein`;
   openSheet(`<h2>Add to ${esc(e.name)}</h2><p class="sub">Toppings, extras, anything that went with it.</p>
     <div class="sum" style="display:block"><div style="font-weight:700">${esc(e.name)}</div>${e.parts.map(p => `<div style="font-weight:400;font-size:calc(var(--u)*14)">+ ${esc(p.name)}, ${esc(p.portion)}</div>`).join('')}<div style="margin-top:6px">Together: ${total()}${entryEst(e) ? ' <em class="e">estimate</em>' : ''}</div></div>
@@ -1315,8 +1368,9 @@ function addToSheet(eid, q) {
       const own = v ? searchOwn(v).sort((a, b) => (groupOf(b) === 'Add-ons') - (groupOf(a) === 'Add-ons'))
         : menuFoods().filter(f => groupOf(f) === 'Add-ons').sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name));
       const lh = v ? searchList(v, 10) : [];
-      $('#ares', sh).innerHTML = !v && own.length ? `<div class="mh" role="heading" aria-level="2" style="margin:6px 2px">Your add-ons<small>tap one, or search above</small></div><div class="chips">${own.map(f => `<button class="chip" data-pick="${f.id}">${esc(f.name)}<span>${esc(f.usual || '')}</span></button>`).join('')}</div>` : v ? `<div class="res">${own.map(f => `<button class="row" data-pick="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
+      $('#ares', sh).innerHTML = !v && own.length ? `<div class="mh" role="heading" aria-level="2" style="margin:6px 2px">Your add-ons<small>tap one, or search above</small></div><div class="chips">${(!v && own.length > 12 && !allAdd ? own.slice(0, 12) : own).map(f => `<button class="chip" data-pick="${f.id}">${esc(f.name)}<span>${esc(f.usual || '')}</span></button>`).join('')}${!v && own.length > 12 && !allAdd ? `<button class="chip" id="addall">Show all ${own.length}</button>` : ''}</div>` : v ? `<div class="res">${own.map(f => `<button class="row" data-pick="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
         ${LIST ? lh.map(i => `<button class="row" data-pickl="${i}"><span>${esc(LISTP[i])}<small>Food list · ${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>` : '';
+      const aa = $('#addall', sh); if (aa) aa.onclick = () => { allAdd = true; draw(); };
       sh.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => partAmount(e, food(b.dataset.pick), v));
       sh.querySelectorAll('[data-pickl]').forEach(b => b.onclick = () => partAmount(e, ensureListFood(+b.dataset.pickl), v));
     };
@@ -1398,9 +1452,25 @@ function saveCombo(e) {
   setTimeout(() => foodSheet(nf.id), 400);
 }
 
-function foodSheet(id, presetName) {
+function addInSheet(g, q) {
+  openSheet(`<h2>Add to ${esc(g)}</h2><p class="sub">Find a food to keep on your menu in ${esc(g)}. This doesn't add it to today.</p>
+    <div class="srch">${icon.srch}<input id="iq" type="search" placeholder="Search, like brie or cottage cheese" autocomplete="off" aria-label="Search for a food to add to ${esc(g)}" value="${esc(q || '')}"></div>
+    <div id="ires"></div>`, sh => {
+    const put = f => { if (!f) return; f.once = false; delete f.removed; f.group = g; save(); closeSheet(); render(); toast(`${f.name} is on your menu in ${g}.`, () => { f.once = true; save(); render(); }, () => foodSheet(f.id), 'Change'); };
+    const draw = () => { const v = $('#iq', sh).value.trim().toLowerCase(); if (!v) { $('#ires', sh).innerHTML = ''; return; }
+      const ids = ideaSearch(v).full.slice(0, 3), lh = LIST ? searchList(v, 10) : [];
+      $('#ires', sh).innerHTML = `<div class="res">${ids.map(x => `<button class="row" data-ii="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')}
+        ${LIST ? lh.map(i => `<button class="row" data-il="${i}"><span>${esc(LISTP[i])}<small>Food list · ${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}
+        <button class="row" data-inew="1"><span>Not here? Add "${esc($('#iq', sh).value.trim())}" as a new food<small>Type in its numbers, from the label</small></span></button></div>`;
+      sh.querySelectorAll('[data-ii]').forEach(b => b.onclick = () => { const x = ideaItems().find(y => y.k === +b.dataset.ii); if (!x) return; addIdea(x); put(S.foods.find(z => z.name.toLowerCase() === x.name.toLowerCase())); });
+      sh.querySelectorAll('[data-il]').forEach(b => b.onclick = () => put(ensureListFood(+b.dataset.il)));
+      sh.querySelector('[data-inew]').onclick = () => foodSheet(null, $('#iq', sh).value.trim(), g); };
+    $('#iq', sh).oninput = draw; if (!LIST) loadList().then(draw); draw();
+  });
+}
+function foodSheet(id, presetName, presetGroup) {
   const f = id ? food(id) : null, isNew = !f;
-  const v = f ? JSON.parse(JSON.stringify(f)) : { name: presetName || '', usual: '', cal: '', pro: '', portions: [], boost: false, once: false };
+  const v = f ? JSON.parse(JSON.stringify(f)) : { name: presetName || '', usual: '', cal: '', pro: '', portions: [], boost: false, once: false, ...(presetGroup ? { group: presetGroup } : {}) };
   const st = { once: v.once, group: groupOf(v) };
   const prow = (p, i) => `<div class="prow" data-i="${i}"><input class="in" data-k="name" placeholder="e.g. my large bowl" value="${esc(p.name)}" aria-label="Amount name"><input class="in" data-k="mult" inputmode="decimal" placeholder="1.5" value="${p.mult ?? ''}" aria-label="How many of the usual amount"><button class="ic" data-k="x" aria-label="Remove this amount">×</button></div>`;
   openSheet(`<h2>${isNew ? 'Add a food' : 'Edit ' + esc(v.name)}</h2><p class="sub">${f && f.source ? 'Where the numbers came from: ' + esc(f.source) + '. ' : ''}${isNew ? 'Numbers from the label, a recipe you\'ve worked out, or your best guess.' : 'Changes apply from now on. Days already logged keep their numbers.'}</p>
@@ -1640,6 +1710,7 @@ app.addEventListener('click', e => {
   const ou = e.target.closest('[data-out]'); if (ou) return outputSheet(ou.dataset.out);
   const en = e.target.closest('[data-entry]'); if (en) { const le = S.log.find(x => x.id === en.dataset.entry); return le && isBuild(le.kind) ? buildSheet(le.kind, le.id) : entrySheet(en.dataset.entry); }
   const li = e.target.closest('[data-list]'); if (li) { const f = ensureListFood(+li.dataset.list); return logSheet(f.id); }
+  const adi = e.target.closest('[data-addin]'); if (adi) { addInSheet(adi.dataset.addin); return; }
   const idb = e.target.closest('[data-idea]'); if (idb) { const x = ideaItems().find(y => y.k === +idb.dataset.idea); if (!x) return; addIdea(x);
     const f = S.foods.find(g => !g.sample && g.name.toLowerCase() === x.name.toLowerCase()); if (!f) return; f.once = true; save(); return logSheet(f.id); }
   const a = e.target.closest('[data-a]'); if (!a) return;
@@ -1649,7 +1720,9 @@ app.addEventListener('click', e => {
   else if (act === 'dayPage') { tab = 'week'; weekEnd = day; viewDay = day; render(); window.scrollTo(0, 0); }
   else if (act === 'wkPrev') { weekEnd = addDays(weekEnd, -7); render(); }
   else if (act === 'wkNext') { weekEnd = addDays(weekEnd, 7); if (weekEnd > todayStr()) weekEnd = todayStr(); render(); }
-  else if (act === 'dayBack') { viewDay = null; render(); window.scrollTo(0, 0); }
+  else if (act === 'dayBack') { viewDay = null; if (dayFrom) { tab = dayFrom; dayFrom = null; } render(); window.scrollTo(0, 0); }
+  else if (act === 'patSpan') { S.patSpan = +a.dataset.n; save(); render(); }
+  else if (act === 'patDay') { dayFrom = 'patterns'; tab = 'week'; viewDay = a.dataset.d; render(); window.scrollTo(0, 0); }
   else if (act === 'dayEdit') { day = viewDay; viewDay = null; tab = 'today'; render(); window.scrollTo(0, 0); }
   else if (act === 'next') { day = addDays(day, 1); if (day > todayStr()) day = todayStr(); render(); }
   else if (act === 'today') { day = todayStr(); render(); }
@@ -1733,7 +1806,9 @@ function devPanel() {
 let PRESET = null;
 render();
 // a personal foods list sits beside the app only in the private preview; the public app never has one
-fetch('my-foods.json').then(r => r.ok ? r.json() : null).then(x => { if (x && x.app === 'food-diary-foods' && Array.isArray(x.foods)) { PRESET = x; render(); } }).catch(() => {});
+fetch('my-foods.json').then(r => r.ok ? r.json() : null).then(x => { if (x && x.app === 'food-diary-foods' && Array.isArray(x.foods)) { PRESET = x; render(); } }).catch(() => {}).finally(autoStarter);
+// S1: someone brand new starts with the everyday foods already on their menu (they can take any off), instead of a choice card
+function autoStarter() { if (PRESET || S.starterDone || S.log.length || menuFoods().some(f => !f.kind)) return; addStarter(true); }
 if (DEV) devPanel();
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (_) {} }
 }
