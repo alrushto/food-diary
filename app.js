@@ -204,15 +204,27 @@ function renderDay() {
     <h1>${esc(d === todayStr() ? 'Today' : parseD(d).toLocaleDateString('en-CA', { weekday: 'long' }))}<span class="d">${esc(parseD(d).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' }))}</span></h1>
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>`;
   if (tg) h += `<section class="card">${bars(t, tg)}</section>`;
-  h += `<div class="mh">What you had<small>${L.length} ${L.length === 1 ? 'food' : 'foods'} · tap one to change it</small></div>`;
-  h += L.length ? `<div class="ls">${L.slice().reverse().map(fullRow).join('')}</div>` : `<div class="ls"><p class="empty">Nothing logged on this day.</p></div>`;
-  h += `<button class="go alt" data-a="dayEdit" style="margin-top:8px">Add or change food on this day</button>`;
-  if (D.show.moreNumbers && L.length && t.hasMore) h += `<details class="more"><summary>Fat, sodium and potassium</summary><div class="ls"><div class="row"><span>Fat</span><span class="n">${fmt1(t.fat)} g</span></div><div class="row"><span>Sodium</span><span class="n">${fmt(t.sod)} mg</span></div><div class="row"><span>Potassium</span><span class="n">${fmt(t.pot)} mg</span></div></div><p class="note">Counts only foods where you've entered these numbers.</p></details>`;
   const dks = drinksOn(d).slice().reverse();
-  if (trackOn('drinks') || dks.length) { h += `<div class="mh">Drinks<small>${dks.length ? mlText(dks.reduce((a, x) => a + x.ml, 0)) + ' · tap one to change it' : ''}</small></div>`;
-    h += dks.length ? `<div class="ls">${dks.map(x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No drinks logged on this day.</p></div>`; }
-  if (trackOn('output') || outs.length) { h += `<div class="mh">Output<small>${outs.length ? 'tap one to change it' : ''}</small></div>`;
-  h += outs.length ? `<div class="ls">${outs.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>Thickness ${o.score}<small>${[o.full, o.feel].filter(Boolean).map(esc).join(' · ')}${o.note ? ' · ' + esc(o.note) : ''}</small></span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No output entries on this day.</p></div>`; }
+  const drow = x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`;
+  const orow = o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>Thickness ${o.score}<small>${[o.full, o.feel].filter(Boolean).map(esc).join(' · ')}${o.note ? ' · ' + esc(o.note) : ''}</small></span><span class="n">${o.score}/10</span></button>`;
+  const moreHtml = `<details class="more"><summary>Fat, sodium and potassium</summary><div class="ls"><div class="row"><span>Fat</span><span class="n">${fmt1(t.fat)} g</span></div><div class="row"><span>Sodium</span><span class="n">${fmt(t.sod)} mg</span></div><div class="row"><span>Potassium</span><span class="n">${fmt(t.pot)} mg</span></div></div><p class="note">Counts only foods where you've entered these numbers.</p></details>`;
+  const showTl = !!S.dayTimeline && (dks.length || outs.length);
+  if (dks.length || outs.length) h += `<div class="center" style="margin:6px 0 0"><button class="lk" data-a="dayTimeline" style="font-size:14px">${S.dayTimeline ? 'Show as separate lists' : 'Show food, drinks and output as one timeline'}</button></div>`;
+  if (showTl) {
+    const items = [...L.map(e => ({ t: e.time, k: 'food', h: fullRow(e) })), ...dks.map(x => ({ t: x.time, k: 'drink', h: drow(x) })), ...outs.map(o => ({ t: o.time, k: 'out', h: orow(o) }))].sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
+    h += `<div class="mh">The day in order<small>earliest first · tap one to change it</small></div><div class="ls tl">${items.map(x => `<div class="tli tl-${x.k}"><span class="tlk">${x.k === 'food' ? 'Food' : x.k === 'drink' ? 'Drink' : 'Output'}</span>${x.h}</div>`).join('')}</div>`;
+    h += `<button class="go alt" data-a="dayEdit" style="margin-top:8px">Add or change food on this day</button>`;
+    if (D.show.moreNumbers && L.length && t.hasMore) h += moreHtml;
+  } else {
+    h += `<div class="mh">What you had<small>${L.length} ${L.length === 1 ? 'food' : 'foods'} · tap one to change it</small></div>`;
+    h += L.length ? `<div class="ls">${L.slice().reverse().map(fullRow).join('')}</div>` : `<div class="ls"><p class="empty">Nothing logged on this day.</p></div>`;
+    h += `<button class="go alt" data-a="dayEdit" style="margin-top:8px">Add or change food on this day</button>`;
+    if (D.show.moreNumbers && L.length && t.hasMore) h += moreHtml;
+    if (trackOn('drinks') || dks.length) { h += `<div class="mh">Drinks<small>${dks.length ? mlText(dks.reduce((a, x) => a + x.ml, 0)) + ' · tap one to change it' : ''}</small></div>`;
+      h += dks.length ? `<div class="ls">${dks.map(x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No drinks logged on this day.</p></div>`; }
+    if (trackOn('output') || outs.length) { h += `<div class="mh">Output<small>${outs.length ? 'tap one to change it' : ''}</small></div>`;
+    h += outs.length ? `<div class="ls">${outs.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>Thickness ${o.score}<small>${[o.full, o.feel].filter(Boolean).map(esc).join(' · ')}${o.note ? ' · ' + esc(o.note) : ''}</small></span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No output entries on this day.</p></div>`; }
+  }
   h += `<div class="mh">How the day went<small>just for you, optional</small></div><textarea class="in" id="dnote" rows="3" placeholder="Energy, mood, appetite, anything you noticed">${esc((S.dayNotes || {})[d] || '')}</textarea><p class="note" id="dsaved" role="status"></p>`;
   $('#app').innerHTML = h + tabBar();
   let tm; $('#dnote').oninput = ev => { clearTimeout(tm); tm = setTimeout(() => { S.dayNotes = S.dayNotes || {}; const v = ev.target.value.trim(); if (v) S.dayNotes[d] = v; else delete S.dayNotes[d]; save(); $('#dsaved').textContent = 'Saved'; }, 400); };
@@ -1412,6 +1424,7 @@ app.addEventListener('click', e => {
   else if (act === 'oftenHide' || act === 'oftenShow') { S.oftenHide = act === 'oftenHide'; save(); render(); }
   else if (act === 'outOn') { S.track.output = true; S.outputAsked = true; save(); render(); toast('Output is on. It has its own tab at the bottom.'); }
   else if (act === 'outNo') { S.outputAsked = true; save(); render(); }
+  else if (act === 'dayTimeline') { S.dayTimeline = !S.dayTimeline; save(); render(); }
   else if (act === 'editMenu') { editMenu = !editMenu; render(); }
   else if (act === 'help') helpSheet();
   else if (act === 'installHide') { S.installHide = true; save(); render(); }
