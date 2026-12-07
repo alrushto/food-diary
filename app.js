@@ -64,6 +64,8 @@ function applyDesign() {
 applyDesign();
 
 /* ---------- data rules ---------- */
+// a target counts as reached on the rounded numbers people see, so every screen agrees ("80 of 80 g" is reached)
+const reached = (v, t) => Math.round(v) >= Math.round(t);
 const targetFor = date => { const t = S.targets.filter(x => x.from <= date).sort((a, b) => a.from < b.from ? -1 : 1).pop(); return t || null; };
 const food = id => S.foods.find(f => f.id === id);
 const menuFoods = () => S.foods.filter(f => !f.once && !f.removed && !(f.until && f.until < todayStr()));
@@ -97,7 +99,8 @@ const icon = {
 function bars(t, tg) {
   return [{ n: 'Calories', v: t.cal, t: tg.cal, u: '', col: 'var(--cal)' }, { n: 'Protein', v: t.pro, t: tg.pro, u: ' g', col: 'var(--pro)' }].map(m => {
     const mx = Math.max(m.v, m.t) || 1, a = Math.min(m.v, m.t) / mx * 100, b = m.v > m.t ? (m.v - m.t) / mx * 100 : 0;
-    const note = m.v >= m.t ? `<div class="gn bn">Target reached, +${fmt(m.v - m.t)}${m.u} bonus</div>` : `<div class="gn">${fmt(m.t - m.v)}${m.u} still to go</div>`;
+    // judged on the rounded numbers shown, so "80 of 80 g" never says "0 g still to go"
+    const note = reached(m.v, m.t) ? `<div class="gn bn">Target reached${Math.round(m.v - m.t) > 0 ? `, +${fmt(m.v - m.t)}${m.u} bonus` : ""}</div>` : `<div class="gn">${fmt(m.t - m.v)}${m.u} still to go</div>`;
     return `<div class="gb" data-src="${m.n === 'Calories' ? 'cal' : 'pro'}" role="button" tabindex="0" aria-label="${m.n}: where it came from"><div class="gl"><b>${m.n}</b><span>${fmt(m.v)} of ${fmt(m.t)}${m.u}</span></div><div class="tr" role="img" aria-label="${m.n}: ${fmt(m.v)} of ${fmt(m.t)}${m.u}"><i style="width:${a}%;background:${m.col}"></i>${b ? `<u style="left:${a}%;width:${b}%"></u>` : ''}</div>${note}</div>`;
   }).join('');
 }
@@ -269,7 +272,7 @@ function patTips(rows, ranked, near, days) {
 function foodTips(days) {
   const tips = [], past = days.filter(x => x.food && x.tg && x.d !== todayStr());
   const namesOn = d => new Set(entriesOn(d).map(e => { const f = e.foodId ? food(e.foodId) : null; return (f ? f.name : e.name) || ''; }).filter(Boolean));
-  const split = (k, word) => { const hit = past.filter(x => x[k] >= x.tg[k]), miss = past.filter(x => x[k] < x.tg[k]); if (hit.length < 3 || miss.length < 3) return null;
+  const split = (k, word) => { const hit = past.filter(x => reached(x[k], x.tg[k])), miss = past.filter(x => x[k] < x.tg[k]); if (hit.length < 3 || miss.length < 3) return null;
     const H = hit.map(x => namesOn(x.d)), M = miss.map(x => namesOn(x.d)), all = new Set(H.flatMap(x => [...x]));
     const best = [...all].map(n => [n, H.filter(x => x.has(n)).length, M.filter(x => x.has(n)).length]).filter(([, a, b]) => a / H.length >= 0.6 && b / M.length <= 0.34).sort((p, q) => (q[1] / H.length - q[2] / M.length) - (p[1] / H.length - p[2] / M.length))[0];
     return best ? { k: `${k}-${best[0]}`, t: `Hmm, interesting: on ${best[1]} of the ${H.length} days you reached your ${word} target, you had ${best[0]}. It was on ${best[2]} of the ${M.length} other days.`, s: '' } : null; };
@@ -315,7 +318,7 @@ function renderPatterns() {
   else h += `<div class="ls"><p class="empty">Shows once you have 4 days with at least 2 emptyings logged. You have ${ranked.length} so far.</p></div>`;
   // 3. counts, never streaks
   const fd = days.filter(x => x.food && x.d !== todayStr()), wt = fd.filter(x => x.tg), dk = days.filter(x => x.ml && x.d !== todayStr());
-  const cnt = [wt.length ? `Protein target reached on ${wt.filter(x => x.pro >= x.tg.pro).length} of ${wt.length} days.` : '', wt.length ? `Calorie target reached on ${wt.filter(x => x.cal >= x.tg.cal).length} of ${wt.length} days.` : '',
+  const cnt = [wt.length ? `Protein target reached on ${wt.filter(x => reached(x.pro, x.tg.pro)).length} of ${wt.length} days.` : '', wt.length ? `Calorie target reached on ${wt.filter(x => reached(x.cal, x.tg.cal)).length} of ${wt.length} days.` : '',
     outOn ? `Output logged on ${od.length} of ${days.length} days.` : '', dk.length ? `Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.` : ''].filter(Boolean);
   h += `<div class="mh" role="heading" aria-level="2">The last ${span === 90 ? '3 months' : span / 7 + ' weeks'}</div><section class="card"><ul class="pcnt">${cnt.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.</p></section>`;
   h += pf.h;
@@ -336,7 +339,7 @@ function weightTrend(spanDays) {
 }
 const trendWords = tr => { const c = tr.change, wk = Math.round(tr.days / 7); const span = wk >= 2 ? `${wk} weeks` : `${Math.round(tr.days)} days`;
   const amt = wUnit() === 'lb' ? `${fmt1(Math.abs(c) * 2.20462)} lb` : `${fmt1(Math.abs(c))} kg`;
-  return Math.abs(c) < 0.2 ? `Steady over ${span} (within 0.2 kg).` : `${c > 0 ? 'Up' : 'Down'} about ${amt} over ${span}.`; };
+  return Math.abs(c) < 0.2 ? `Steady over ${span} (within ${wUnit() === 'lb' ? 'half a pound' : '0.2 kg'}).` : `${c > 0 ? 'Up' : 'Down'} about ${amt} over ${span}.`; };
 function weightCard() {
   const W = weightsSorted(), last = W[W.length - 1], tr = weightTrend(28);
   const due = !last || last.date <= addDays(todayStr(), -7);
@@ -395,7 +398,7 @@ function summaryData(n) {
   const dk = T.filter(x => x.ml);
   const od = all.map(d => (S.outputs || []).filter(o => o.date === d && o.score)).filter(L => L.length && !dayMarkOf(L[0].date));
   return { from: all[0], to: all[n - 1], days: T.length, of: n, cal: avg(x => x.t.cal), pro: avg(x => x.t.pro), ml: dk.length ? dk.reduce((a, x) => a + x.ml, 0) / dk.length : 0, mlDays: dk.length,
-    calHit: wt.filter(x => x.t.cal >= x.tg.cal).length, proHit: wt.filter(x => x.t.pro >= x.tg.pro).length, wtN: wt.length, mg: trackOn('mg') && T.some(x => x.t.mgN) ? avg(x => x.t.mg) : null,
+    calHit: wt.filter(x => reached(x.t.cal, x.tg.cal)).length, proHit: wt.filter(x => reached(x.t.pro, x.tg.pro)).length, wtN: wt.length, mg: trackOn('mg') && T.some(x => x.t.mgN) ? avg(x => x.t.mg) : null,
     weight: trackOn('weight') ? weightTrend(n + 1) : null, lastW: trackOn('weight') ? weightsSorted().pop() : null,
     out: trackOn('output') && od.length ? { days: od.length, avg: od.flat().reduce((a, o) => a + o.score, 0) / od.flat().length, perDay: od.flat().length / od.length } : null };
 }
@@ -644,7 +647,7 @@ function renderWeek() {
   const counted = past.length ? past : tracked;
   if (counted.length) {
     const tt = counted.map(d => dayTotals(d)), avg = k => tt.reduce((a, t) => a + t[k], 0) / tt.length;
-    const withT = counted.filter(d => targetFor(d)), hit = k => withT.filter(d => dayTotals(d)[k] >= targetFor(d)[k]).length;
+    const withT = counted.filter(d => targetFor(d)), hit = k => withT.filter(d => reached(dayTotals(d)[k], targetFor(d)[k])).length;
     const score = d => { const t = dayTotals(d), tg = targetFor(d); return Math.min(t.cal / tg.cal, 1) + Math.min(t.pro / tg.pro, 1) + t.pro / tg.pro / 100; };
     const best = withT.length >= 2 ? withT.slice().sort((x, y) => score(y) - score(x))[0] : null;
     const nd = n => `${n} of ${withT.length} ${withT.length === 1 ? 'day' : 'days'}`;
@@ -800,11 +803,11 @@ function drinkTypeSheet(id, after) {
 }
 
 /* ---------- a clean start for a new person: 15 everyday foods from the USDA list ---------- */
-const STARTER = [['Egg, whole, cooked, hard-boiled', 'Protein', '1 large', 50], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', 'Protein', '3 oz (a palm-size piece)', 85], ['Fish, tuna, light, canned in water, drained solids', 'Protein', '½ can (about 3 oz)', 85],
+const STARTER = [['Egg, whole, cooked, hard-boiled', 'Protein', '1 large', 50], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', 'Protein', '3 oz (a palm-size piece)', 85], ['Fish, tuna, light, canned in water, drained solids', 'Protein', '3 oz drained (about ⅔ of a 170 g can)', 85],
   ['Yogurt, Greek, plain, whole milk', 'Cheese and dairy', '¾ cup', 170], ['Cheese, cheddar', 'Cheese and dairy', '1 oz (a piece the size of 2 thumbs)', 28], ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', 'Cheese and dairy', '1 cup', 244], ['Cheese, cottage, creamed, large or small curd', 'Cheese and dairy', '½ cup', 113],
   ['Peanut butter, smooth style, with salt', 'Add-ons', '1 tbsp', 16], ['Butter, salted', 'Add-ons', '1 tsp', 4.7], ['Honey', 'Add-ons', '1 tbsp', 21],
   ['Bananas, raw', 'Fruit', '1 medium', 118], ['Apples, raw, with skin', 'Fruit', '1 medium', 182],
-  ['Bread, whole-wheat, commercially prepared, toasted', 'Breads and baking', '1 slice', 28], ['Oats', 'Breads and baking', '½ cup dry', 40],
+  ['Bread, whole-wheat, commercially prepared, toasted', 'Breads and baking', '1 slice', 25], ['Oats', 'Breads and baking', '½ cup dry', 40],
   ['Rice, white, long-grain, regular, cooked, enriched, with salt', 'Sides and staples', '1 cup', 158], ['Nuts, almonds', 'Snacks', '1 oz (about 23 almonds)', 28]];
 // set a starter food's usual amount to an everyday size, keeping the list's other measures as extra amounts
 function setUsual(f, i, label, g) {
@@ -838,9 +841,9 @@ const STARTER_MORE = [
   { name: 'Farm Girl cereal', g: 'Breads and baking', label: '1 serving (see the box)', cal: 150, pro: 12, est: true, source: 'Protein from Costco Canada\'s listing (12 to 13 g a serving). Calories are a guess: check the box and change them on your menu.' },
   ['Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame)', 'Breads and baking', '1 bagel', 99], ['English muffins, plain, enriched, with ca prop (includes sourdough)', 'Breads and baking', '1 muffin', 57], ['Tortillas, ready-to-bake or -fry, flour, refrigerated', 'Breads and baking', '1 tortilla', 48],
   ['Snacks, granola bars, soft, uncoated, plain', 'Snacks', '1 bar', 28], ['Snacks, trail mix, regular', 'Snacks', '¼ cup', 37.5], ['Nuts, mixed nuts, dry roasted, with peanuts, without salt added', 'Snacks', '1 oz (a small handful)', 28.4],
-  ['Snacks, popcorn, oil-popped, microwave, regular flavor, no trans fat', 'Snacks', '3 cups popped', 33], ['Crackers, wheat, regular', 'Snacks', '8 crackers', 17], ['Ice creams, vanilla', 'Snacks', '½ cup', 66], ['Puddings, chocolate, ready-to-eat', 'Snacks', '1 cup (4 oz)', 108],
+  ['Snacks, popcorn, oil-popped, microwave, regular flavor, no trans fat', 'Snacks', '3 cups popped', 33], ['Crackers, wheat, regular', 'Snacks', '8 crackers', 17], ['Ice creams, vanilla', 'Snacks', '½ cup', 66], ['Puddings, chocolate, ready-to-eat', 'Snacks', '1 snack cup (4 oz, about ½ cup)', 108],
   ['Cheese, mozzarella, whole milk', 'Cheese and dairy', '1 oz', 28.4],
-  { u: 'Yogurt, Greek, plain, whole milk', name: 'Greek yogurt (as a topping)', g: 'Add-ons', label: '2 tbsp (like sour cream)', gr: 35 },
+  { u: 'Yogurt, Greek, plain, whole milk', name: 'Greek yogurt (as a topping)', g: 'Add-ons', label: '2 tbsp (like sour cream)', gr: 28 },
   { u: 'Cheese, cheddar', name: 'Shredded cheese', g: 'Add-ons', label: '¼ cup', gr: 28 },
   ['Sauce, salsa, ready-to-serve', 'Add-ons', '2 tbsp', 36],
   { name: 'Oat milk, unsweetened', g: 'Other', label: '1 cup (250 mL)', cal: 110, pro: 3, fat: 5, sod: 100, pot: 350, est: true, tags: 'oatmilk dairy-free milk', source: 'Estimate from typical unsweetened oat milk labels in Canada (about 90 to 130 cal and 2 to 4 g protein a cup). The USDA list has no oat milk. Check your carton and change the numbers if they differ.' },
@@ -848,7 +851,7 @@ const STARTER_MORE = [
 { name: 'Guacamole', g: 'Add-ons', label: '2 tbsp', cal: 48, pro: 0.6, fat: 4, sod: 2, pot: 146, est: true, source: 'Estimate from USDA avocado (about 30 g of avocado). Store-bought guacamole often has added salt.' },
   ['Cream, sour, cultured', 'Add-ons', '2 tbsp', 24], ['Cheese, cream', 'Add-ons', '1 tbsp', 14.5], ['Hummus, commercial', 'Add-ons', '2 tbsp', 30], ['Cheese, parmesan, grated', 'Add-ons', '1 tbsp', 5],
   ['Catsup', 'Add-ons', '1 tbsp', 17], ['Salad dressing, mayonnaise, regular', 'Add-ons', '1 tbsp', 13.8],
-  {"name": "Premier Protein pancakes", "g": "Breads and baking", "label": "3 pancakes (109 g)", "cal": 210, "pro": 15, "est": true, "source": "Open Food Facts listing (marked incomplete there). Check against your box"},
+  {"name": "Premier Protein pancakes", "g": "Breads and baking", "label": "3 pancakes (½ cup of mix)", "cal": 240, "pro": 15, "fat": 2, "sod": 720, "est": true, "source": "Premier Protein's own page for the Original mix: ½ cup of dry mix (65 g) is 240 cal and 15 g protein, made with water. How many pancakes that makes is a guess. Check your box"},
   {"name": "RXBAR", "g": "Protein", "label": "1 bar (52 g)", "cal": 210, "pro": 12, "est": true, "source": "Typical label values, Claude's estimate. Check against your package. Most flavours are within 10 cal"},
   {"name": "Babybel", "g": "Cheese and dairy", "label": "1 cheese", "cal": 70, "pro": 5, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
   {"name": "Laughing Cow", "g": "Cheese and dairy", "label": "1 wedge", "cal": 45, "pro": 2, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
@@ -1291,6 +1294,7 @@ const NICE = {
   "Crackers, wheat, regular": "Wheat crackers",
   "Ice creams, vanilla": "Ice cream, vanilla",
   "Puddings, chocolate, ready-to-eat": "Chocolate pudding cup",
+  "Chicken, broilers or fryers, meat only, roasted": "Chicken, cooked (white and dark meat)",
   "Cheese, mozzarella, whole milk": "Mozzarella",
   "Sauce, salsa, ready-to-serve": "Salsa",
   "Cream, sour, cultured": "Sour cream",
@@ -1354,10 +1358,10 @@ function plainName(n) {
 // or [USDA name, everyday amount, grams], or a plain USDA name (uses the list's first amount)
 const BUILDERS = {
   smoothie: { name: 'Smoothie', what: 'smoothie', slots: [['fruit', 'Fruit or veg'], ['liquid', 'Liquid'], ['protein', 'Protein powder'], ['extras', 'Extras']], defaults: {
-    fruit: ['own:Banana', 'Blueberries, frozen, unsweetened', 'Strawberries, frozen, unsweetened', ['Mangos, raw', '1 cup frozen pieces', 165], 'Spinach, raw'],
+    fruit: ['own:Banana', ['Blueberries, frozen, unsweetened', '1 cup frozen', 155], ['Strawberries, frozen, unsweetened', '1 cup frozen', 149], ['Mangos, raw', '1 cup frozen pieces', 165], 'Spinach, raw'],
     liquid: ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', 'Beverages, almond milk, unsweetened, shelf stable', 'Orange juice, chilled, includes from concentrate', 'Beverages, water, tap, drinking'],
     protein: ['own:Good Protein*', ['Beverages, Protein powder whey based', '1 scoop (⅓ cup)', 32], ['Beverages, Protein powder soy based', '1 scoop', 45]],
-    extras: ['own:PC lactose-free Greek yogurt', 'own:Kirkland almond butter', 'own:Maple syrup', 'Oats', 'Peanut butter, smooth style, with salt'] } },
+    extras: ['own:PC lactose-free Greek yogurt', 'own:Kirkland almond butter', 'own:Maple syrup', ['Cereals, oats, regular and quick, not fortified, dry', '¼ cup dry oats', 20], ['Peanut butter, smooth style, with salt', '1 tbsp', 16]] } },
   pasta: { name: 'Pasta bowl', what: 'bowl', slots: [['base', 'Pasta'], ['protein', 'Protein'], ['sauce', 'Sauce'], ['veg', 'Veg'], ['extras', 'On top']], defaults: {
     base: [['Pasta, cooked, enriched, with added salt', '1 cup cooked', 124]],
     protein: [['Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned', '3 oz', 85], ['Meatballs, frozen, Italian style', '3 meatballs', 56], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Ground turkey, cooked', '3 oz', 85]],
@@ -1370,7 +1374,7 @@ const BUILDERS = {
     veg: [['Broccoli, cooked, boiled, drained, without salt', '½ cup', 78], ['Peppers, sweet, red, raw', '½ cup', 75], ['Edamame, frozen, prepared', '½ cup', 78], ['Corn, sweet, yellow, frozen, kernels cut off cob, boiled, drained, without salt', '½ cup', 82]],
     extras: [['Soy sauce made from soy and wheat (shoyu)', '1 tbsp', 16], ['Sauce, teriyaki, ready-to-serve', '1 tbsp', 18], ['Sauce, salsa, ready-to-serve', '2 tbsp', 36], ['Avocados, raw, all commercial varieties', '¼ avocado', 50], 'own:Shredded cheese'] } },
   sandwich: { name: 'Sandwich or wrap', what: 'sandwich', slots: [['base', 'Bread'], ['protein', 'Filling'], ['veg', 'Veg'], ['extras', 'Spreads']], defaults: {
-    base: [['Bread, whole-wheat, commercially prepared, toasted', '2 slices', 56], ['Bread, white, commercially prepared (includes soft bread crumbs)', '2 slices', 58], ['Tortillas, ready-to-bake or -fry, flour, refrigerated', '1 tortilla', 48], ['Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame)', '1 bagel', 99]],
+    base: [['Bread, whole-wheat, commercially prepared, toasted', '2 slices', 50], ['Bread, white, commercially prepared (includes soft bread crumbs)', '2 slices', 58], ['Tortillas, ready-to-bake or -fry, flour, refrigerated', '1 tortilla', 48], ['Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame)', '1 bagel', 99]],
     protein: ['own:Deli ham', ['Ham, sliced, regular (approximately 11% fat)', '2 slices', 56], ['Turkey breast, sliced, prepackaged', '3 slices', 45], ['Fish, tuna salad', '½ cup', 103], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Cheese, cheddar, sharp, sliced', '1 slice', 21], ['Egg, whole, cooked, hard-boiled', '1 egg', 50]],
     veg: [['Lettuce, iceberg (includes crisphead types), raw', '½ cup shredded', 36], ['Tomatoes, red, ripe, raw, year round average', '2 slices', 40], ['Cucumber, with peel, raw', '¼ cup slices', 26]],
     extras: ['own:Hellmann*', ['Salad dressing, mayonnaise, regular', '1 tbsp', 13.8], ['Butter, salted', '1 tsp', 4.7], 'own:Becel*', ['Mustard, prepared, yellow', '1 tsp', 5]] } },
@@ -1392,14 +1396,14 @@ const BUILDERS = {
     extras: [['Cereals ready-to-eat, granola, homemade', '¼ cup granola', 30], ['Honey', '1 tsp', 7], 'own:Maple syrup', ['Seeds, chia seeds, dried', '1 tbsp', 12], 'own:Kirkland almond butter', 'own:Good Protein*'] } },
   salad: { name: 'Salad', what: 'salad', hint: 'Greens, something for protein, veg, then dressing and toppings.', slots: [['base', 'Greens'], ['protein', 'Protein'], ['veg', 'Veg'], ['extras', 'Dressing and toppings']], defaults: {
     base: [['Lettuce, cos or romaine, raw', '2 cups', 94], ['Spinach, raw', '2 cups', 60]],
-    protein: [['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Egg, whole, cooked, hard-boiled', '1 egg', 50], ['Fish, tuna, light, canned in water, drained solids', '½ can (3 oz)', 85], ['Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained, rinsed in tap water', '½ cup', 76], ['Cheese, feta', '1 oz', 28.4]],
+    protein: [['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Egg, whole, cooked, hard-boiled', '1 egg', 50], ['Fish, tuna, light, canned in water, drained solids', '3 oz drained (about ⅔ of a can)', 85], ['Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained, rinsed in tap water', '½ cup', 76], ['Cheese, feta', '1 oz', 28.4]],
     veg: [['Tomatoes, red, ripe, raw, year round average', '½ cup cherry tomatoes', 75], ['Cucumber, with peel, raw', '½ cup slices', 52], ['Peppers, sweet, red, raw', '¼ cup', 37], ['Avocados, raw, all commercial varieties', '¼ avocado', 50]],
     extras: [['Salad dressing, ranch dressing, regular', '2 tbsp', 30], ['Salad dressing, italian dressing, commercial, regular', '2 tbsp', 29.4], ['Oil, olive, salad or cooking', '1 tbsp', 13.5], ['Croutons, plain', '½ cup', 15], ['Cheese, parmesan, grated', '1 tbsp', 5], ['Seeds, sunflower seed kernels, dry roasted, with salt added', '1 tbsp', 8]] } },
   eggs: { name: 'Eggs', what: 'plate', hint: 'How the eggs were cooked, then anything with them.', slots: [['base', 'Eggs'], ['protein', 'On the side'], ['veg', 'Veg'], ['extras', 'Toast and extras']], defaults: {
     base: [['Egg, whole, cooked, scrambled', '2 eggs, scrambled', 122], ['Egg, whole, cooked, fried', '2 eggs, fried', 92], ['Egg, whole, cooked, hard-boiled', '2 eggs, boiled', 100], ['Egg, whole, cooked, poached', '2 eggs, poached', 100], ['Egg, whole, cooked, omelet', '2-egg omelette', 122]],
     protein: [['Pork, cured, bacon, cooked, baked', '2 strips', 16.2], ['Ham, sliced, regular (approximately 11% fat)', '1 slice', 28], ['Sausage, turkey, breakfast links, mild', '2 links', 56], ['Potatoes, hash brown, frozen, plain, prepared, pan fried in canola oil', '½ cup hash browns', 75]],
     veg: [['Spinach, raw', '1 cup', 30], ['Mushrooms, white, cooked, boiled, drained, without salt', '¼ cup', 39], ['Tomatoes, red, ripe, raw, year round average', '½ cup', 90], ['Peppers, sweet, red, raw', '¼ cup', 37], ['Onions, raw', '2 tbsp', 20]],
-    extras: [['Bread, whole-wheat, commercially prepared, toasted', '1 slice toast', 25], ['Bread, white, commercially prepared, toasted', '1 slice toast', 28.4], ['Butter, salted', '1 tsp', 4.7], 'own:Becel*', ['Cheese, cheddar', '¼ cup shredded', 28], ['Catsup', '1 tbsp', 17]] } },
+    extras: [['Bread, whole-wheat, commercially prepared, toasted', '1 slice toast', 25], ['Bread, white, commercially prepared, toasted', '1 slice toast', 25], ['Butter, salted', '1 tsp', 4.7], 'own:Becel*', ['Cheese, cheddar', '¼ cup shredded', 28], ['Catsup', '1 tbsp', 17]] } },
   bowl: { name: 'Oatmeal or cereal', what: 'bowl', slots: [['base', 'Base'], ['liquid', 'Milk or liquid'], ['extras', 'Toppings']], defaults: {
     base: [['Cereals, oats, regular and quick, not fortified, dry', '½ cup dry oats', 40], 'own:Farm Girl cereal'],
     liquid: [['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', '½ cup', 122], ['Beverages, almond milk, unsweetened, shelf stable', '½ cup', 120]],
@@ -1557,11 +1561,17 @@ function searchList0(q, n) {
   return out.sort((a, b) => a[0] - b[0]).slice(0, n).map(x => x[1]);
 }
 // the list's measures, with the most everyday one first: small measures for dense foods (cheese, nuts, spreads), never a huge one
-const listMeasures = i => { const x = LIST.foods[i], m = (x[7] || []).filter(a => a[1] > 0); if (!m.length) return [['100 g', 100]];
+// household measures read the way people say them: ".5 cup" becomes "½ cup", "1 tablespoon" becomes "1 tbsp"
+const VULG = { '.125': '⅛', '.25': '¼', '.33': '⅓', '.333': '⅓', '.5': '½', '.67': '⅔', '.667': '⅔', '.75': '¾', '1.5': '1½', '2.5': '2½' };
+const niceM = t => t.replace(/^(\d*\.\d+)(?= )/, v => VULG[v.replace(/^0/, '')] || v).replace(/\btablespoons?\b/, 'tbsp').replace(/\bteaspoons?\b/, 'tsp');
+// cooked cuts of meat, poultry and fish start at 3 oz (a palm-size piece), not 1 oz or a cup of chopped meat
+const MEAT_PC = /^(beef|pork|lamb|veal|chicken|turkey|fish|game meat)\b/i, MEAT_NOT = /sausage|bacon|frank|bologna|salami|pepperoni|jerky|separable fat|giblets|liver|skin only|canned|sliced|patty|link|nuggets?|breaded|fried|patties|deli|luncheon|spread/i;
+const listMeasures = i => { const x = LIST.foods[i], m = (x[7] || []).filter(a => a[1] > 0).map(a => [niceM(a[0]), a[1]]); if (!m.length) return [['100 g', 100]];
+  if (MEAT_PC.test(x[0]) && /cooked|roasted|broiled|braised|grilled|baked|stewed|simmered/i.test(x[0]) && !MEAT_NOT.test(x[0])) { const t = m.find(a => /^3 oz/.test(a[0])); return t ? [t, ...m.filter(a => a !== t)] : [['3 oz', 85], ...m]; }
   const nm = x[0], firstOf = re => m.find(a => re.test(a[0])), lead = t => [t, ...m.filter(a => a !== t)];
   const eatOut = /fast food|restaurant|^[A-Z'&. ]{4,},/.test(nm);
   const head = nm.split(',')[0];
-  if (/^(salad dressing|dressing|mayonnaise|sauce|syrups?|gravy|dips?|salsa|catsup|ketchup|mustard$|honey$|jams?|jell(y|ies)$|preserves|marmalades?|.*\bspreads?$|oil|butter$|butter, (salted|without)|margarine|cream cheese|sour cream|hummus|pesto|relish|frostings?|.*topping|shortening|lard$|miso$)/i.test(head) && !eatOut) {
+  if (/^(salad dressing|dressing|mayonnaise|sauce|syrups?|gravy|dips?|salsa|catsup|ketchup|mustard$|honey$|jams?|jell(y|ies)$|preserves|marmalades?|.*\bspreads?$|oil|butter$|butter, (salted|without)|margarine|cream cheese|sour cream|hummus|pesto|relish|frostings?|.*topping|shortening|lard$|miso$|cream$)/i.test(head) && !eatOut) {
     const t = firstOf(/^1 (tbsp|tablespoon)/) || firstOf(/^2 (tbsp|tablespoon)/); if (t) return lead(t);
     if (!firstOf(/^1 (tsp|tbsp|packet|pat|serving|portion)/)) return [/^gravy/i.test(head) ? ['¼ cup (estimate)', 60] : ['1 tbsp (estimate)', /^oil|^lard|shortening/i.test(head) ? 13.6 : 15], ...m]; }
   if (/^beverages|carbonated|soda|soft drink|juice|lemonade|\bwine\b|beer|cocktail|smoothie|energy drink|sports drink|^milk|milk, |drink/i.test(nm) && !/powder|dry mix|concentrate, frozen, undiluted|mix, dry/i.test(nm)) {
@@ -1938,7 +1948,7 @@ function recipeSheet(name) {
 /* ---------- Z2: paste a recipe. Each line becomes an ingredient, matched to your foods or the food list, for you to check ---------- */
 const FRAC = { '½': .5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': .25, '¾': .75, '⅛': .125 };
 const UNITS = [[/^(cups?|c)$/, 'cup'], [/^(tablespoons?|tbsps?|tbs|tb|T)$/, 'tbsp'], [/^(teaspoons?|tsps?|t)$/, 'tsp'], [/^(grams?|g|gr)$/, 'g'], [/^(kilograms?|kgs?)$/, 'kg'], [/^(ounces?|oz)$/, 'oz'], [/^(pounds?|lbs?)$/, 'lb'],
-  [/^(millilit(er|re)s?|ml|mL)$/, 'ml'], [/^(lit(er|re)s?|l|L)$/, 'l'], [/^(cans?|tins?)$/, 'can'], [/^(cloves?)$/, 'clove'], [/^(slices?)$/, 'slice'], [/^(pinch|dash|sprinkle)$/, 'pinch']];
+  [/^(millilit(er|re)s?|ml|mL)$/, 'ml'], [/^(lit(er|re)s?|l|L)$/, 'l'], [/^(cans?|tins?)$/, 'can'], [/^(cloves?)$/, 'clove'], [/^(slices?)$/, 'slice'], [/^(pinch|dash|sprinkle)$/, 'pinch'], [/^(scoops?)$/, 'scoop']];
 const GRAMS = { g: 1, kg: 1000, oz: 28.35, lb: 453.6, ml: 1, l: 1000 };
 function parseLine(line) {
   const cz = line.match(/(\d+(?:[.,]\d+)?)\s*(ml|mL|g|oz|fl oz)\b[^)]*\)?\s*(cans?|tins?|jars?)/i) || line.match(/\(\s*(\d+(?:[.,]\d+)?)\s*(ml|mL|g|oz)\b/i);
@@ -1970,24 +1980,36 @@ const RMAP = [[/^(large |medium |small |extra large )?eggs?$|^whole eggs?$/, 'Eg
   [/^(white |granulated )?sugar$/, 'Sugars, granulated'], [/^(all-purpose |all purpose |white |plain )?flour$/, 'Wheat flour, white, all-purpose, enriched, bleached'], [/^(extra virgin |extra-virgin )?olive oil$/, 'Oil, olive, salad or cooking'],
   [/^(rolled |quick |old-fashioned )?oats$/, 'Cereals, oats, regular and quick, not fortified, dry'], [/^(red |green |yellow )?(bell )?peppers?$/, 'Peppers, sweet, red, raw', { small: 74, medium: 119, large: 164, _: 119 }],
   [/^(low sodium |reduced sodium |low-sodium )?chicken (broth|stock)$/, 'Soup, chicken broth, ready-to-serve'], [/^(low sodium |reduced sodium |low-sodium )?beef (broth|stock)$/, 'Soup, beef broth, less/reduced sodium, ready to serve'], [/^(low sodium |reduced sodium |low-sodium )?vegetable (broth|stock)$/, 'Soup, vegetable broth, ready to serve'],
-  [/^(old |medium |mild |sharp )?cheddar( cheese)?$/, 'Cheese, cheddar'], [/^milk$|^2% milk$/, 'Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D']];
+  [/^(old |medium |mild |sharp )?cheddar( cheese)?$/, 'Cheese, cheddar'], [/^milk$|^2% milk$/, 'Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D'],
+  // recipes that weigh pasta (or don't say cooked) mean it dry; "2 cups cooked pasta" means cooked
+  [/^(dry |uncooked |cooked )?(pasta|spaghetti|penne|macaroni|elbow macaroni|elbows|fusilli|rotini|linguine|fettuccine|rigatoni|egg noodles|noodles)$/, p => { const ck = /\bcooked\b/i.test(p.line) && !/uncooked/i.test(p.line), egg = /noodle/i.test(p.name); return egg ? (ck ? 'Noodles, egg, cooked, enriched, with added salt' : 'Noodles, egg, dry, enriched') : (ck ? 'Pasta, cooked, enriched, with added salt' : 'Pasta, dry, enriched'); }],
+  [/^(cooked |shredded |leftover |rotisserie |diced |chopped )+chicken( breasts?| meat)?$/, 'Chicken, broilers or fryers, meat only, roasted'],
+  [/^(vegetable|canola|neutral|cooking|sunflower) oil$|^oil$/, 'Oil, canola'],
+  [/^(plain )?(greek )?(yogurt|yoghurt)$/, p => /greek/i.test(p.name) ? 'Yogurt, Greek, plain, lowfat' : 'Yogurt, plain, whole milk, 8 grams protein per 8 ounce'],
+  // coconut milk from a can and the coconut milk drink in a carton are very different, so this one always asks to be checked
+  [/^(canned |full fat |full-fat |light )?coconut milk$/, 'Nuts, coconut milk, canned (liquid expressed from grated meat and water)', null, null, 'check'],
+  // no oat milk in the USDA list: use your own oat milk if you have one, otherwise leave it for you to add
+  [/^(unsweetened |original |barista )?oat ?milk$/, false],
+  [/protein powder|^whey( protein)?$/, 'Beverages, Protein powder whey based', { _: 32 }, null, 'check']];
 let RIX = null;
-function rmapOf(p) { const r = RMAP.find(([re]) => re.test(p.name.toLowerCase())); if (!r) return null;
-  RIX = RIX || new Map(LIST.foods.map((x, i) => [x[0], i])); const nm = p.unit === 'can' && r[3] ? r[3] : (r[1] || r[3]), i = RIX.get(nm);
-  return i == null ? null : { i, each: r[2] }; }
+function rmapOf(p) { const r = RMAP.find(([re]) => re.test(p.name.toLowerCase())); if (!r) return null; if (r[1] === false) return { none: true };
+  RIX = RIX || new Map(LIST.foods.map((x, i) => [x[0], i])); const nm = p.unit === 'can' && r[3] ? r[3] : typeof r[1] === 'function' ? r[1](p) : (r[1] || r[3]), i = RIX.get(nm);
+  return i == null ? null : { i, each: r[2], check: r[4] === 'check' }; }
 // grams for one ingredient from the list's own measures, or null when it's a guess we shouldn't make
 function listGrams(i, p, each) {
   if (each && !p.unit) return { g: p.q * (each[p.size] || each._), sure: true };
   if (each && p.unit === 'clove' && each._ < 10) return { g: p.q * each._, sure: true };
+  if (each && p.unit === 'scoop') return { g: p.q * each._, sure: false };
   if (GRAMS[p.unit]) return { g: p.q * GRAMS[p.unit], sure: p.unit !== 'ml' && p.unit !== 'l' };
   const ms = (LIST.foods[i][7] || []).filter(a => a[1] > 0), by = re => ms.find(a => re.test(a[0]));
   if (['cup', 'tbsp', 'tsp'].includes(p.unit)) { // grams in one cup, from any cup, tablespoon or teaspoon measure the list has
     const inCup = { cup: 1, tbsp: 16, tsp: 48 }, ord = [p.unit, ...['cup', 'tbsp', 'tsp'].filter(u => u !== p.unit)];
-    for (const u of ord) { const re = new RegExp('^(\\d*\\.?\\d+) (' + { cup: 'cups?', tbsp: 'tbsp|tablespoons?', tsp: 'tsp|teaspoons?' }[u] + ')\\b', 'i'), a = ms.find(x => re.test(x[0]));
-      if (a) { const n = +a[0].match(re)[1]; if (n > 0) return { g: p.q * (a[1] / n) * inCup[u] / inCup[p.unit], sure: true }; } }
+    for (const u of ord) { const re = new RegExp('(?:^|, )(\\d+/\\d+|\\d*\\.?\\d+) (' + { cup: 'cups?', tbsp: 'tbsp|tablespoons?', tsp: 'tsp|teaspoons?' }[u] + ')\\b', 'i'), a = ms.find(x => re.test(x[0]) && (!/whipped/i.test(x[0].replace(/\(.*\)/, '')) || /whip/i.test(p.line)));
+      if (a) { const v = a[0].match(re)[1], n = v.includes('/') ? +v.split('/')[0] / +v.split('/')[1] : +v; if (n > 0) return { g: p.q * (a[1] / n) * inCup[u] / inCup[p.unit], sure: true }; } }
     return null; }
   if (p.unit === 'pinch') return { g: 0.3 * p.q, sure: true };
-  if (p.unit === 'can') { if (p.canG) return { g: p.q * p.canG, sure: !/drain/i.test(p.line), drained: /drain/i.test(p.line) }; const a = by(/can/); return { g: p.q * (a ? a[1] : 398), sure: false, can: !a }; }
+  // drained or rinsed: about 60% of a can of beans or vegetables is left after draining (a typical drained weight on Canadian cans, an estimate)
+  if (p.unit === 'can') { const dr = /drain|rinse/i.test(p.line), k = dr ? 0.6 : 1; if (p.canG) return { g: p.q * p.canG * k, sure: !dr, drained: dr }; const a = by(/can/); return { g: p.q * (a ? a[1] : 398) * k, sure: false, can: !a, drained: dr }; }
   // a count: "2 eggs", "1 large onion", "3 cloves garlic"
   const size = p.size;
   const a = (size && by(new RegExp('^1 ' + size, 'i'))) || by(/^1 (medium|large|whole|clove|slice|item|piece|fruit|egg|breast|thigh|stalk)/i) || by(/^1 (?!cup|tbsp|tsp|oz|fl|lb|g\b)/i);
@@ -2004,12 +2026,16 @@ function pickList(p, no) {
 function matchLine(p) {
   const own = searchOwn(p.name.toLowerCase()).filter(f => !f.kind && f.src !== 'usda')[0];
   if (own && !p.unit) { const mult = p.q; return { f: own, mult, sure: true, what: `${multWords(mult)} × ${own.usual || 'your usual amount'}` }; }
+  // your own food, measured the same way as its usual amount ("½ cup oat milk" and your oat milk is "1 cup")
+  const ou = own && own.usual ? parseLine(own.usual + ' x') : null;
+  if (own && ou && ou.unit && ou.unit === p.unit && ou.hadQ) { const mult = p.q / ou.q; return { f: own, mult, sure: true, what: `${multWords(mult)} × ${own.usual}` }; }
   const words = p.name.toLowerCase().split(' '), no = j => words.some(w => new RegExp('\\b(no|without) ' + w.replace(/s$/, '')).test(LIST.foods[j][0].toLowerCase()));
-  const rm = LIST ? rmapOf(p) : null, i = rm ? rm.i : LIST ? pickList(p, no) : undefined;
+  const rm = LIST ? rmapOf(p) : null; if (rm && rm.none) return own ? { f: own, mult: p.q, sure: false, what: `${multWords(p.q)} × ${own.usual || 'your usual amount'}` } : null;
+  const i = rm ? rm.i : LIST ? pickList(p, no) : undefined;
   if (i == null) return own ? { f: own, mult: p.q, sure: false, what: `${multWords(p.q)} × ${own.usual || 'your usual amount'}` } : null;
   const f = ensureListFood(i), gr = listGrams(i, p, rm && rm.each);
   if (!gr) return { f, mult: p.q, sure: false, what: `${multWords(p.q)} × ${f.usual}` };
-  return { f, mult: gr.g / f.g, sure: gr.sure, what: `about ${fmt(gr.g)} g${gr.can ? ', guessing a 398 mL can' : ''}${gr.drained ? ', the whole can (drained is less)' : ''}` };
+  return { f, mult: gr.g / f.g, sure: gr.sure && !(rm && rm.check), what: `about ${fmt(gr.g)} g${gr.can ? ', guessing a 398 mL can' : ''}${gr.drained ? ' drained (about 60% of the can)' : ''}` };
 }
 function pasteSheet(text = '') {
   openSheet(`<h2>Paste the ingredients</h2><p class="sub">Copy the ingredient list from the recipe (a website, a note, a text) and paste it here. One ingredient per line, like "2 cups milk".</p>
