@@ -84,6 +84,7 @@ let day = todayStr(), query = '', tab = 'today', weekEnd = null, viewDay = null;
 
 /* ---------- drawing ---------- */
 const icon = {
+  scan: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-4px;margin-right:6px"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16.5 8v8"/></svg>',
   back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   fwd: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
   gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
@@ -423,12 +424,12 @@ function renderSummary() {
 function newChooser(name = '', group) {
   openSheet(`<h2>Something new</h2><p class="sub">Where is it from? Pick the closest. You can change anything later.</p>
     <div class="doors">
-      <button class="door" id="nd-store"><b>From a store</b><small>Packaged or ready-made, like a Costco meal, mini pizzas or a new yogurt. You copy the label.</small></button>
+      <button class="door" id="nd-store"><b>From a store</b><small>Packaged or ready-made, like a Costco meal, mini pizzas or a new yogurt. Scan the barcode or copy the label.</small></button>
       <button class="door" id="nd-home"><b>Homemade</b><small>Muffins, a casserole, soup. Add up the ingredients once.</small></button>
       <button class="door" id="nd-guess"><b>Someone made it, or takeout</b><small>No label or recipe. Pick the closest match and a size.</small></button>
     </div>
     <div class="foot"><button class="lk" id="nd-num">Just the numbers</button><button class="lk" id="nd-full">Fill in every detail</button></div>`, sh => {
-    $('#nd-store', sh).onclick = () => labelSheet({ name, group });
+    $('#nd-store', sh).onclick = () => labelSheet({ name, group, ask: true });
     $('#nd-home', sh).onclick = () => recipeSheet(name);
     $('#nd-guess', sh).onclick = () => guessSheet(name, group);
     $('#nd-num', sh).onclick = () => quickNumbers(name);
@@ -441,7 +442,9 @@ function labelSheet(d) {
   d = Object.assign({ name: '', serving: '', cal: '', fat: '', sod: '', pot: '', pro: '', mg: '', per: '' }, d);
   const inp = (id, label, k, ph, mode = 'decimal') => `<div><label class="f" for="${id}">${label}</label><input class="in" id="${id}" inputmode="${mode}" value="${esc(d[k] ?? '')}" placeholder="${ph}"></div>`;
   openSheet(`<h2>Copy the label</h2><p class="sub">Find the Nutrition Facts box on the package and copy it here, top to bottom. Leave a box empty if it isn't listed.</p>
-    ${d.off ? `<p class="note" style="margin:0 0 6px">Filled in from Open Food Facts. Check it against your label.</p>` : ''}
+    ${d.ask && !d.code ? `<button class="go alt" id="lscan" style="margin:0 0 10px">${icon.scan}Scan the barcode instead</button>` : ''}
+    ${d.off ? `<p class="note offn" style="margin:0 0 6px">Filled in from <a href="https://world.openfoodfacts.org/product/${esc(d.code || '')}" target="_blank" rel="noopener">Open Food Facts</a>, a free list of packaged foods anyone can add to. Check the numbers against your label, since recipes change.</p>` : ''}
+    ${d.note ? `<p class="note" role="status" style="margin:0 0 6px;color:var(--ink)">${esc(d.note)}</p>` : ''}
     <label class="f" for="ln">What is it?</label><input class="in" id="ln" value="${esc(d.name)}" placeholder="e.g. Kirkland butter chicken with rice">
     <label class="f" for="ls">Serving size (the first line of the label)</label><input class="in" id="ls" value="${esc(d.serving)}" placeholder="e.g. 1 cup (250 g), 1 pizza (90 g)">
     <div class="two">${inp('lc', 'Calories', 'cal', 'e.g. 350')}${inp('lf', 'Fat (g)', 'fat', 'e.g. 12')}</div>
@@ -449,6 +452,7 @@ function labelSheet(d) {
     <div class="two">${inp('lp', 'Protein (g)', 'pro', 'e.g. 18')}${trackOn('mg') ? inp('lm', 'Magnesium (mg)', 'mg', 'often not listed') : '<div></div>'}</div>
     <label class="f" for="lper">Servings in the whole package (optional)</label><input class="in" id="lper" inputmode="decimal" value="${esc(d.per)}" placeholder="e.g. 4, from &quot;about 4 servings per container&quot;" style="max-width:none">
     <p class="err" id="lerr" role="alert"></p><button class="go" id="lnext">Next: how much did you have?</button>`, sh => {
+    const lsc = $('#lscan', sh); if (lsc) lsc.onclick = () => scanSheet({ group: d.group });
     $('#lnext', sh).onclick = () => {
       const v = id => $(id, sh) ? $(id, sh).value.trim() : '', n = id => { const x = num(v(id)); return x >= 0 ? x : null; }, er = $('#lerr', sh);
       const x = { name: v('#ln').slice(0, 80), serving: v('#ls').slice(0, 60), cal: n('#lc'), fat: n('#lf'), sod: n('#lso'), pot: n('#lpo'), pro: n('#lp'), mg: n('#lm'), per: n('#lper'), off: d.off, code: d.code, group: d.group };
@@ -463,11 +467,11 @@ function labelSheet(d) {
 // Y1 step 2 (shared): how much did you have, and keep it how long
 function howMuchSheet(x) {
   const AM = [['½', 0.5], ['1', 1], ['1½', 1.5], ['2', 2]].map(([l, m]) => [`${l} ${m <= 1 ? 'serving' : 'servings'}`, m]);
-  if (x.per > 1) AM.push([`¼ of the package`, x.per / 4], [`½ of the package`, x.per / 2], [`The whole package`, x.per]);
+  const whole = x.recipe ? 'batch' : 'package'; if (x.per > 1) AM.push([`¼ of the ${whole}`, x.per / 4], [`½ of the ${whole}`, x.per / 2], [`The whole ${whole}`, x.per]);
   const st = { mult: 1, label: AM[1][0], keep: 'menu', group: x.group || guessGroup({ name: x.name }) };
   const isToday = day === todayStr();
-  const sumH = () => `<b>${fmt(x.cal * st.mult)} cal · ${fmt1(x.pro * st.mult)} g protein</b><span>${esc(st.label)}${st.mult !== 1 ? ` (${fmt1(st.mult)} × ${esc(x.serving)})` : ` (${esc(x.serving)})`}</span>`;
-  openSheet(`<h2>${esc(x.name)}</h2><p class="sub">How much did you have? One serving is ${esc(x.serving)}.</p>
+  const sumH = () => `<b>${fmt(x.cal * st.mult)} cal · ${fmt1(x.pro * st.mult)} g protein</b><span>${esc(st.label)}${x.recipe ? '' : st.mult !== 1 ? ` (${fmt1(st.mult)} × ${esc(x.serving)})` : ` (${esc(x.serving)})`}</span>`;
+  openSheet(`<h2>${esc(x.name)}</h2><p class="sub">How much did you have? ${x.recipe ? `The whole batch makes ${fmt1(x.per)} servings.` : `One serving is ${esc(x.serving)}.`}</p>
     <div class="sum big" id="hsum">${sumH()}</div>
     <div class="chips" id="ham">${AM.map(([l, m], i) => `<button class="chip" data-hm="${i}" aria-pressed="${i === 1}">${esc(l)}</button>`).join('')}<button class="chip add" data-hm="own">My own amount</button></div>
     <div id="hown" hidden><div class="two"><div><label class="f" for="hon">Call it</label><input class="in" id="hon" placeholder="e.g. a bowl, a slice"></div><div><label class="f" for="hox">How many servings is that?</label><input class="in" id="hox" inputmode="decimal" placeholder="e.g. 1.5"></div></div><p class="note" style="margin:4px 2px 0">Saved with the food, so next time it's one tap.</p></div>
@@ -476,7 +480,7 @@ function howMuchSheet(x) {
     <div id="hgrp"></div>
     <label class="f" for="htm">When</label><input class="in" id="htm" type="time" value="${defTime()}">
     <button class="go" id="hok">Add to ${isToday ? 'today' : esc(shortDate(day))}</button>
-    <div class="foot"><button class="lk" id="hback">Back to the label</button><button class="lk" id="hsave">Save without adding</button></div>`, sh => {
+    <div class="foot"><button class="lk" id="hback">Back to the ${x.recipe ? 'recipe' : 'label'}</button><button class="lk" id="hsave">Save without adding</button></div>`, sh => {
     const kn = () => { $('#hkn', sh).textContent = st.keep === 'once' ? 'Counted today, then kept in your history and search, not on your menu.' : st.keep === 'few' ? 'On your menu for 5 days, for leftovers. Then it leaves on its own, but stays in your history.' : 'Stays on your menu, so next time it\'s one tap.';
       $('#hgrp', sh).innerHTML = st.keep === 'once' ? '' : `<p class="note" style="margin:6px 2px 0">Menu section: <b>${esc(st.group)}</b> <button class="lk" id="hgc" style="min-height:32px;padding:0 4px;font-size:inherit">change</button></p><div class="chips" id="hgl" style="display:none">${GROUPS.filter(g => g !== 'Build a meal').map(g => `<button class="chip" data-hg="${esc(g)}" aria-pressed="${g === st.group}">${esc(g)}</button>`).join('')}</div>`;
       const c = $('#hgc', sh); if (c) c.onclick = () => { $('#hgl', sh).style.display = ''; c.hidden = true; };
@@ -488,17 +492,17 @@ function howMuchSheet(x) {
       if (b.dataset.hm === 'own') { $('#hown', sh).hidden = false; $('#hon', sh).focus(); return; } $('#hown', sh).hidden = true; [st.label, st.mult] = AM[+b.dataset.hm]; upd(); };
     const own = () => { const m = num($('#hox', sh).value), nm = $('#hon', sh).value.trim(); if (m > 0) { st.mult = m; st.label = nm || `${fmt1(m)} servings`; st.own = nm ? { name: nm, mult: m } : null; upd(); } };
     $('#hon', sh).oninput = own; $('#hox', sh).oninput = own;
-    const make = () => { const f = { id: uid(), name: x.name, usual: x.serving, cal: x.cal, pro: x.pro, est: false, src: x.off ? 'off' : 'label', group: st.group,
-        source: x.off ? `Open Food Facts${x.code ? ', barcode ' + x.code : ''} (open data, ODbL), checked against the label ${longDate(todayStr())}` : `Your label, entered ${longDate(todayStr())}`,
+    const make = () => { const f = { id: uid(), name: x.name, usual: x.serving, cal: x.cal, pro: x.pro, est: !!x.est, src: x.recipe ? 'recipe' : x.off ? 'off' : 'label', group: st.group,
+        source: x.source ? x.source : x.off ? `Open Food Facts${x.code ? ', barcode ' + x.code : ''} (open data, ODbL), checked against the label ${longDate(todayStr())}` : `Your label, entered ${longDate(todayStr())}`,
         portions: AM.filter(a => a[1] !== 1).map(([name, mult]) => ({ name, mult })).concat(st.own ? [st.own] : []) };
-      if (x.code) f.code = x.code;
+      if (x.code) f.code = x.code; if (x.recipe) { f.recipe = x.recipe; recipeDraft = null; }
       ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (x[k] != null) f[k] = x[k]; });
       if (st.keep === 'once') f.once = true; if (st.keep === 'few') f.until = addDays(todayStr(), 5);
       S.foods.push(f); return f; };
     $('#hok', sh).onclick = () => { const f = make(), e = makeEntry(f, st.mult, st.mult === 1 ? f.usual : st.label, day, $('#htm', sh).value || defTime()); S.log.push(e); save(); query = ''; closeSheet(); render();
       toast(`Added ${f.name}${st.keep === 'once' ? '' : st.keep === 'few' ? '. On your menu for 5 days' : `. On your menu in ${st.group}`}`, () => { S.log = S.log.filter(y => y.id !== e.id); S.foods = S.foods.filter(y => y.id !== f.id); save(); render(); }, () => entrySheet(e.id), 'Change'); };
     $('#hsave', sh).onclick = () => { if (st.keep === 'once') st.keep = 'menu'; const f = make(); save(); query = ''; closeSheet(); render(); toast(`${f.name} is on your menu in ${st.group}.`, () => { S.foods = S.foods.filter(y => y.id !== f.id); save(); render(); }); };
-    $('#hback', sh).onclick = () => labelSheet({ name: x.name, serving: x.serving, cal: x.cal, fat: x.fat ?? '', sod: x.sod ?? '', pot: x.pot ?? '', pro: x.pro, mg: x.mg ?? '', per: x.per ?? '', off: x.off, code: x.code, group: x.group });
+    $('#hback', sh).onclick = () => x.recipe ? recipeSheet() : labelSheet({ name: x.name, serving: x.serving, cal: x.cal, fat: x.fat ?? '', sod: x.sod ?? '', pot: x.pot ?? '', pro: x.pro, mg: x.mg ?? '', per: x.per ?? '', off: x.off, code: x.code, group: x.group });
   });
 }
 
@@ -564,6 +568,62 @@ function mgLine(t) {
   if (!trackOn('mg')) return '';
   const val = t.mgN ? `${t.noMg ? 'at least ' : ''}${fmt(t.mg)} mg` : 'no foods with a number yet';
   return `<button class="mgl" data-src="mg"><span><b>Magnesium</b> ${val}${S.mgAim && t.mgN ? ` of ${fmt(S.mgAim)}` : ''}</span><span class="chev">where from ›</span></button>`;
+}
+
+/* ---------- R6: barcodes. A scanner built into the app (iPhone's browser has none), and Open Food Facts for the numbers.
+   Scanner: ZXing (MIT licence), zxing.min.js, loaded only when the camera opens. Open Food Facts data is open (ODbL) and credited on screen. ---------- */
+function loadZXing() { if (window.ZXing) return Promise.resolve(); if (loadZXing.p) return loadZXing.p;
+  return loadZXing.p = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'zxing.min.js'; sc.onload = ok; sc.onerror = () => { loadZXing.p = null; no(); }; document.head.appendChild(sc); }); }
+let scanStop = null;
+function stopScan() { try { scanStop && scanStop(); } catch (_) {} scanStop = null; }
+function scanSheet(after) {
+  openSheet(`<h2>Scan a barcode</h2><p class="sub">Point the camera at the barcode on the package and hold still. The first time, your phone asks to use the camera.</p>
+    <div class="scanbox"><video id="scv" playsinline muted autoplay></video><div class="scanline" aria-hidden="true"></div></div>
+    <p class="note" id="scmsg" role="status">Starting the camera...</p>
+    <label class="f" for="scc">Or type the numbers under the barcode</label><div class="two" style="grid-template-columns:1fr auto"><input class="in" id="scc" inputmode="numeric" placeholder="e.g. 0055577102176"><button class="go alt" id="scgo" style="margin:0;width:auto;padding:0 16px">Look up</button></div>
+    <div class="foot"><button class="lk" id="sclabel">No barcode? Copy the label</button></div>`, async sh => {
+    const msg = $('#scmsg', sh), v = $('#scv', sh);
+    const found = code => { stopScan(); lookupCode(String(code).replace(/\D/g, ''), after); };
+    $('#scgo', sh).onclick = () => { const c = $('#scc', sh).value.replace(/\D/g, ''); if (c.length >= 6) found(c); else msg.textContent = 'Type all the numbers under the barcode.'; };
+    $('#sclabel', sh).onclick = () => { stopScan(); labelSheet(after || {}); };
+    // stop the camera whenever this window goes away
+    const obs = new MutationObserver(() => { if (!document.body.contains(v)) { stopScan(); obs.disconnect(); } }); obs.observe($('#layer'), { childList: true });
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('.scanbox', sh).hidden = true; msg.textContent = "The camera isn't available here. Type the numbers under the barcode instead."; return; }
+    try {
+      if ('BarcodeDetector' in window) {
+        const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] }), stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        v.srcObject = stream; await v.play(); msg.textContent = 'Looking for a barcode...'; let on = true;
+        scanStop = () => { on = false; stream.getTracks().forEach(t => t.stop()); };
+        const tick = async () => { if (!on) return; try { const r = await det.detect(v); if (r[0]) return found(r[0].rawValue); } catch (_) {} setTimeout(tick, 200); }; tick();
+      } else {
+        await loadZXing();
+        const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]]]);
+        const reader = new ZXing.BrowserMultiFormatReader(hints, 300);
+        scanStop = () => reader.reset();
+        await reader.decodeFromConstraints({ video: { facingMode: 'environment' } }, v, (res) => { if (res) found(res.getText()); });
+        msg.textContent = 'Looking for a barcode...';
+      }
+    } catch (e) { stopScan(); $('.scanbox', sh).hidden = true; msg.textContent = e && e.name === 'NotAllowedError' ? "The camera wasn't allowed. Type the numbers under the barcode instead." : "The camera didn't start. Type the numbers under the barcode instead."; }
+  });
+}
+// a barcode: your own saved food first (works offline), then Open Food Facts
+async function lookupCode(code, after = {}) {
+  const mine = S.foods.find(f => f.code === code && !f.kind);
+  if (mine) { if (mine.removed) delete mine.removed; save(); return logSheet(mine.id); }
+  openSheet(`<h2>Looking it up</h2><p class="sub">Barcode ${esc(code)}. Asking Open Food Facts, a free, open list of packaged foods...</p>`);
+  let p = null;
+  try { const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_en,brands,serving_size,serving_quantity,nutriments`);
+    const j = r.ok ? await r.json() : null; p = j && j.status === 1 && j.product ? j.product : null; }
+  catch (_) { return labelSheet({ ...after, code, note: "Couldn't reach Open Food Facts (no internet, or it's busy). Copy the label instead. Next time, scanning this barcode finds your version." }); }
+  if (!p) return labelSheet({ ...after, code, note: "This one isn't in Open Food Facts yet. Copy the label below. Next time, scanning this barcode finds your version." });
+  const n = p.nutriments || {}, g = k => (n[k] != null && n[k] !== '' && isFinite(+n[k])) ? +n[k] : null;
+  const sq = +p.serving_quantity > 0 ? +p.serving_quantity : null, hasServ = g('energy-kcal_serving') != null;
+  // per serving when the label gives it; otherwise worked out from the per-100 g numbers
+  const val = (k, scale = 1) => { const s = g(k + '_serving'), h = g(k + '_100g'); const v = s != null && hasServ ? s : h == null ? null : sq ? h * sq / 100 : hasServ ? null : h; return v == null ? '' : Math.round(v * scale * 10) / 10; };
+  const name = [p.brands ? String(p.brands).split(',')[0].trim() : '', (p.product_name_en || p.product_name || '').trim()].filter(Boolean).join(' ');
+  labelSheet({ ...after, code, off: true, name: name.slice(0, 80), serving: hasServ || sq ? (p.serving_size || `${sq} g`) : '100 g',
+    cal: val('energy-kcal'), fat: val('fat'), sod: val('sodium', 1000), pot: val('potassium', 1000), pro: val('proteins'), mg: val('magnesium', 1000),
+    note: (hasServ || sq) ? '' : "Open Food Facts only had numbers per 100 g. Change the serving to match your label if you can." });
 }
 
 /* ---------- Week tab: 7 days at a glance, tap one for its full page ---------- */
@@ -1840,7 +1900,7 @@ let recipeDraft = null;
 function recipeSheet(name) {
   const r = recipeDraft = recipeDraft || { name: name || '', servings: '', items: [] };
   const tot = k => r.items.reduce((s, p) => s + (p[k] || 0), 0), sv = num(r.servings) || 0;
-  openSheet(`<h2>Make a recipe</h2><p class="sub">Add each ingredient for the whole batch, then say how many servings it makes. The app works out one serving and puts it on your menu.</p>
+  openSheet(`<h2>Make a recipe</h2><p class="sub">Add each ingredient for the whole batch, or paste the list from a recipe. Then say how many servings it makes, and the app works out one serving.</p>
     <label class="f" for="rn">Name</label><input class="in" id="rn" value="${esc(r.name)}" placeholder="e.g. Mom's chicken soup">
     <label class="f" for="rs">How many servings does it make?</label><input class="in" id="rs" inputmode="decimal" value="${esc(r.servings)}" placeholder="e.g. 6" style="max-width:140px">
     <label class="f">Ingredients</label>
@@ -1848,7 +1908,8 @@ function recipeSheet(name) {
       + `<div style="margin-top:6px">Whole batch: ${fmt(tot('cal'))} cal · ${fmt1(tot('pro'))} g protein</div><div id="rsv">${sv > 0 ? `One serving: ${fmt(tot('cal') / sv)} cal · ${fmt1(tot('pro') / sv)} g protein` : ''}</div>` : '<span style="font-weight:400">Nothing yet. Search below to add the first ingredient.</span>'}</div>
     <div class="srch">${icon.srch}<input id="rq" type="search" placeholder="Search an ingredient, like chicken or carrots" autocomplete="off" aria-label="Search for an ingredient"></div>
     <div id="rres"></div>
-    <button class="go" id="rsave">Save to my menu</button><p class="err" id="rerr" role="alert"></p>
+    <div class="center"><button class="lk" id="rpaste">Or paste the whole ingredient list</button></div>
+    <button class="go" id="rsave">Next: how much did you have?</button><p class="err" id="rerr" role="alert"></p>
     ${r.items.length ? '<div class="center"><button class="lk" id="rclear" style="color:var(--mut)">Start over</button></div>' : ''}`, sh => {
     const keep = () => { r.name = $('#rn', sh).value; r.servings = $('#rs', sh).value; };
     const draw = () => { const v = $('#rq', sh).value.trim().toLowerCase(); if (!v) { $('#rres', sh).innerHTML = ''; return; }
@@ -1867,11 +1928,116 @@ function recipeSheet(name) {
       if (!r.name.trim()) return er.textContent = 'Give it a name.';
       if (!r.items.length) return er.textContent = 'Add at least one ingredient.';
       if (!(n > 0)) return er.textContent = 'Say how many servings it makes, like 4.';
-      const nf = { id: uid(), group: 'Meals', name: r.name.trim().slice(0, 80), usual: '1 serving', cal: tot('cal') / n, pro: tot('pro') / n, est: r.items.some(p => p.est), portions: [{ name: '½ serving', mult: 0.5 }, { name: '2 servings', mult: 2 }],
-        source: `Recipe added up from: ${r.items.map(p => p.portion + ' ' + p.name).join(', ')}. Makes ${n} servings.`, recipe: { servings: n, items: r.items } };
-      ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (r.items.some(p => p[k] != null)) nf[k] = tot(k) / n; });
-      S.foods.push(nf); recipeDraft = null; save(); closeSheet(); render(); toast(`"${nf.name}" is on your menu, under Meals.`); };
+      const x = { name: r.name.trim().slice(0, 80), serving: '1 serving', cal: tot('cal') / n, pro: tot('pro') / n, per: n, group: 'Meals', est: r.items.some(p => p.est), recipe: { servings: n, items: r.items },
+        source: `Recipe added up from: ${r.items.map(p => p.portion + ' ' + p.name).join(', ')}. Makes ${n} servings.` };
+      ['fat', 'sod', 'pot', 'mg'].forEach(k => { x[k] = r.items.some(p => p[k] != null) ? tot(k) / n : null; });
+      howMuchSheet(x); };
+    $('#rpaste', sh).onclick = () => { keep(); pasteSheet(); };
   });
+}
+/* ---------- Z2: paste a recipe. Each line becomes an ingredient, matched to your foods or the food list, for you to check ---------- */
+const FRAC = { '½': .5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': .25, '¾': .75, '⅛': .125 };
+const UNITS = [[/^(cups?|c)$/, 'cup'], [/^(tablespoons?|tbsps?|tbs|tb|T)$/, 'tbsp'], [/^(teaspoons?|tsps?|t)$/, 'tsp'], [/^(grams?|g|gr)$/, 'g'], [/^(kilograms?|kgs?)$/, 'kg'], [/^(ounces?|oz)$/, 'oz'], [/^(pounds?|lbs?)$/, 'lb'],
+  [/^(millilit(er|re)s?|ml|mL)$/, 'ml'], [/^(lit(er|re)s?|l|L)$/, 'l'], [/^(cans?|tins?)$/, 'can'], [/^(cloves?)$/, 'clove'], [/^(slices?)$/, 'slice'], [/^(pinch|dash|sprinkle)$/, 'pinch']];
+const GRAMS = { g: 1, kg: 1000, oz: 28.35, lb: 453.6, ml: 1, l: 1000 };
+function parseLine(line) {
+  const cz = line.match(/(\d+(?:[.,]\d+)?)\s*(ml|mL|g|oz|fl oz)\b[^)]*\)?\s*(cans?|tins?|jars?)/i) || line.match(/\(\s*(\d+(?:[.,]\d+)?)\s*(ml|mL|g|oz)\b/i);
+  let t = line.replace(/^[\s•\-*–·▢□]+/, '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || /^(ingredients|directions|method|instructions|for the|step \d)/i.test(t) || t.length > 120) return null;
+  t = t.replace(/(\d)\s*([½⅓⅔¼¾⅛])/g, (m, a, b) => `${a} ${b}`);
+  let q = 0, m;
+  while ((m = t.match(/^(\d+\/\d+|\d+(?:[.,]\d+)?|[½⅓⅔¼¾⅛])(?:\s*(?:-|to)\s*(?:\d+(?:[.,]\d+)?)\b)?\s*/))) {
+    const v = m[1]; q += v in FRAC ? FRAC[v] : v.includes('/') ? (+v.split('/')[0] / +v.split('/')[1]) : +v.replace(',', '.'); t = t.slice(m[0].length);
+    if (!/^(\d+\/\d+|[½⅓⅔¼¾⅛])/.test(t)) break; }
+  let unit = '', w = t.split(' ');
+  const u = UNITS.find(([r]) => r.test((w[0] || '').replace(/\.$/, ''))); if (u && q) { unit = u[1]; w.shift(); if (w[0] === 'of') w.shift(); }
+  const name = w.join(' ').split(',')[0].replace(/\b(chopped|diced|minced|sliced|fresh|finely|roughly|thinly|grated|shredded|peeled|softened|melted|divided|packed|heaping|level|to taste|optional|or more|plus more|room temperature)\b/gi, ' ').replace(/\s+/g, ' ').replace(/^(of|a|an)\s/i, '').trim();
+  const size = (line.match(/\b(small|medium|large|extra large|jumbo)\b/i) || [])[1];
+  const nm2 = name.replace(/\b(small|medium|large|extra large|jumbo)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const canG = cz ? +cz[1].replace(',', '.') * (/oz/i.test(cz[2]) ? 28.35 : 1) : null;
+  return nm2 ? { line: line.trim(), q: q || 1, hadQ: !!q, unit, name: nm2, size: size ? size.toLowerCase() : '', canG } : null;
+}
+// everyday recipe words, pointed at the plain raw ingredient in the food list. Sizes "each" are USDA's household weights (Standard Reference 28).
+const RMAP = [[/^(large |medium |small |extra large )?eggs?$|^whole eggs?$/, 'Egg, whole, raw, fresh', { small: 38, medium: 44, large: 50, 'extra large': 56, _: 50 }],
+  [/^(yellow |white |sweet |cooking )?onions?$/, 'Onions, raw', { small: 70, medium: 110, large: 150, _: 110 }], [/^garlic( cloves?)?$|^cloves? (of )?garlic$/, 'Garlic, raw', { _: 3 }],
+  [/^carrots?$/, 'Carrots, raw', { small: 50, medium: 61, large: 72, _: 61 }], [/^celery( stalks?| ribs?)?$|^stalks? celery$/, 'Celery, raw', { _: 40 }],
+  [/^(russet |white |yellow |red )?potato(es)?$/, 'Potatoes, flesh and skin, raw', { small: 170, medium: 213, large: 369, _: 213 }], [/^bananas?$/, 'Bananas, raw', { small: 101, medium: 118, _: 118 }],
+  [/^(lean |extra lean |regular )?ground beef$|^minced beef$|^hamburger$/, 'Beef, ground, 80% lean meat / 20% fat, raw'],
+  [/^(boneless |skinless |boneless skinless |skinless boneless )*chicken breasts?$/, 'Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw', { _: 272 }],
+  [/^(boneless |skinless |boneless skinless |skinless boneless )*chicken thighs?$/, 'Chicken, broilers or fryers, dark meat, thigh, meat only, raw', { _: 149 }],
+  [/^(cooked |white |long grain |long-grain )*rice,? cooked$|^cooked (white )?rice$/, 'Rice, white, long-grain, regular, enriched, cooked'], [/^(uncooked |white |long grain |long-grain |dry )*rice$/, 'Rice, white, long-grain, regular, raw, enriched'],
+  [/^(canned |crushed |whole |stewed )?tomatoes$/, null, null, 'Tomatoes, red, ripe, canned, packed in tomato juice'], [/^(unsalted )?butter$/, 'Butter, without salt'], [/^salted butter$/, 'Butter, salted'],
+  [/^(white |granulated )?sugar$/, 'Sugars, granulated'], [/^(all-purpose |all purpose |white |plain )?flour$/, 'Wheat flour, white, all-purpose, enriched, bleached'], [/^(extra virgin |extra-virgin )?olive oil$/, 'Oil, olive, salad or cooking'],
+  [/^(rolled |quick |old-fashioned )?oats$/, 'Cereals, oats, regular and quick, not fortified, dry'], [/^(red |green |yellow )?(bell )?peppers?$/, 'Peppers, sweet, red, raw', { small: 74, medium: 119, large: 164, _: 119 }],
+  [/^(low sodium |reduced sodium |low-sodium )?chicken (broth|stock)$/, 'Soup, chicken broth, ready-to-serve'], [/^(low sodium |reduced sodium |low-sodium )?beef (broth|stock)$/, 'Soup, beef broth, less/reduced sodium, ready to serve'], [/^(low sodium |reduced sodium |low-sodium )?vegetable (broth|stock)$/, 'Soup, vegetable broth, ready to serve'],
+  [/^(old |medium |mild |sharp )?cheddar( cheese)?$/, 'Cheese, cheddar'], [/^milk$|^2% milk$/, 'Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D']];
+let RIX = null;
+function rmapOf(p) { const r = RMAP.find(([re]) => re.test(p.name.toLowerCase())); if (!r) return null;
+  RIX = RIX || new Map(LIST.foods.map((x, i) => [x[0], i])); const nm = p.unit === 'can' && r[3] ? r[3] : (r[1] || r[3]), i = RIX.get(nm);
+  return i == null ? null : { i, each: r[2] }; }
+// grams for one ingredient from the list's own measures, or null when it's a guess we shouldn't make
+function listGrams(i, p, each) {
+  if (each && !p.unit) return { g: p.q * (each[p.size] || each._), sure: true };
+  if (each && p.unit === 'clove' && each._ < 10) return { g: p.q * each._, sure: true };
+  if (GRAMS[p.unit]) return { g: p.q * GRAMS[p.unit], sure: p.unit !== 'ml' && p.unit !== 'l' };
+  const ms = (LIST.foods[i][7] || []).filter(a => a[1] > 0), by = re => ms.find(a => re.test(a[0]));
+  if (['cup', 'tbsp', 'tsp'].includes(p.unit)) { // grams in one cup, from any cup, tablespoon or teaspoon measure the list has
+    const inCup = { cup: 1, tbsp: 16, tsp: 48 }, ord = [p.unit, ...['cup', 'tbsp', 'tsp'].filter(u => u !== p.unit)];
+    for (const u of ord) { const re = new RegExp('^(\\d*\\.?\\d+) (' + { cup: 'cups?', tbsp: 'tbsp|tablespoons?', tsp: 'tsp|teaspoons?' }[u] + ')\\b', 'i'), a = ms.find(x => re.test(x[0]));
+      if (a) { const n = +a[0].match(re)[1]; if (n > 0) return { g: p.q * (a[1] / n) * inCup[u] / inCup[p.unit], sure: true }; } }
+    return null; }
+  if (p.unit === 'pinch') return { g: 0.3 * p.q, sure: true };
+  if (p.unit === 'can') { if (p.canG) return { g: p.q * p.canG, sure: !/drain/i.test(p.line), drained: /drain/i.test(p.line) }; const a = by(/can/); return { g: p.q * (a ? a[1] : 398), sure: false, can: !a }; }
+  // a count: "2 eggs", "1 large onion", "3 cloves garlic"
+  const size = p.size;
+  const a = (size && by(new RegExp('^1 ' + size, 'i'))) || by(/^1 (medium|large|whole|clove|slice|item|piece|fruit|egg|breast|thigh|stalk)/i) || by(/^1 (?!cup|tbsp|tsp|oz|fl|lb|g\b)/i);
+  return a ? { g: p.q * a[1], sure: size ? a[0].toLowerCase().includes(size) : /^1 (medium|whole|clove|slice|egg)/i.test(a[0]) } : null;
+}
+// the list's best match, skipping forms nobody meant (flour, powder, baby, dried...) unless the recipe says so
+const ODD = ['flour', 'powder', 'dehydrated', 'baby', 'dried', 'dry', 'juice', 'canned', 'frozen', 'cooked', 'raw', 'mix', 'concentrate', 'sweetened', 'babyfood', 'infant'];
+function pickList(p, no) {
+  const q = p.name.toLowerCase(), want = w => q.includes(w) || (w === 'canned' && p.unit === 'can');
+  const c = [...new Set([...(p.unit === 'can' ? searchList(q + ' canned', 6) : []), ...searchList(q, 12)])].filter(j => !no(j));
+  const odd = j => ODD.filter(w => !['raw', 'cooked', 'canned', 'frozen'].includes(w) || w === 'canned').some(w => !want(w) && new RegExp('\\b' + w + '\\b').test(LIST.foods[j][0].toLowerCase()));
+  return c.find(j => !odd(j)) ?? c[0];
+}
+function matchLine(p) {
+  const own = searchOwn(p.name.toLowerCase()).filter(f => !f.kind && f.src !== 'usda')[0];
+  if (own && !p.unit) { const mult = p.q; return { f: own, mult, sure: true, what: `${multWords(mult)} × ${own.usual || 'your usual amount'}` }; }
+  const words = p.name.toLowerCase().split(' '), no = j => words.some(w => new RegExp('\\b(no|without) ' + w.replace(/s$/, '')).test(LIST.foods[j][0].toLowerCase()));
+  const rm = LIST ? rmapOf(p) : null, i = rm ? rm.i : LIST ? pickList(p, no) : undefined;
+  if (i == null) return own ? { f: own, mult: p.q, sure: false, what: `${multWords(p.q)} × ${own.usual || 'your usual amount'}` } : null;
+  const f = ensureListFood(i), gr = listGrams(i, p, rm && rm.each);
+  if (!gr) return { f, mult: p.q, sure: false, what: `${multWords(p.q)} × ${f.usual}` };
+  return { f, mult: gr.g / f.g, sure: gr.sure, what: `about ${fmt(gr.g)} g${gr.can ? ', guessing a 398 mL can' : ''}${gr.drained ? ', the whole can (drained is less)' : ''}` };
+}
+function pasteSheet(text = '') {
+  openSheet(`<h2>Paste the ingredients</h2><p class="sub">Copy the ingredient list from the recipe (a website, a note, a text) and paste it here. One ingredient per line, like "2 cups milk".</p>
+    <label class="f" for="ptx">Ingredients</label><textarea class="in" id="ptx" rows="8" style="height:auto;min-height:180px;padding:10px 12px;line-height:1.4" placeholder="2 cups milk&#10;1 lb ground beef&#10;1 large onion, chopped&#10;1 can diced tomatoes">${esc(text)}</textarea>
+    <p class="err" id="perr" role="alert"></p><button class="go" id="pgo">Match them up</button>
+    <div class="center"><button class="lk" id="pback">Back to the recipe</button></div>`, sh => {
+    $('#pback', sh).onclick = () => recipeSheet();
+    $('#pgo', sh).onclick = async () => { const tx = $('#ptx', sh).value, lines = tx.split(/\n/).map(parseLine).filter(Boolean);
+      if (!lines.length) return $('#perr', sh).textContent = 'Paste at least one ingredient, one per line.';
+      $('#pgo', sh).textContent = 'Matching...'; await loadList(); pasteCheck(tx, lines); };
+  });
+}
+function pasteCheck(text, lines) {
+  const rows = lines.map(p => ({ p, m: matchLine(p), on: true }));
+  rows.forEach(r => { if (!r.m || !r.m.sure) r.on = false; });
+  const draw = () => openSheet(`<h2>Check the matches</h2><p class="sub">Ticked lines used the food list's own weights. "Check this" lines are guesses, so they start unticked: tick one if it looks right, or add it yourself afterwards with search.</p>
+    <div class="pmlist">${rows.map((r, i) => r.m ? `<label class="pm"><input type="checkbox" data-pm="${i}" ${r.on ? 'checked' : ''}><span><small>${esc(r.p.line)}</small><b>${esc(r.m.f.name)}</b><span class="note">${esc(r.m.what)} · ${fmt(r.m.f.cal * r.m.mult)} cal · ${fmt1(r.m.f.pro * r.m.mult)} g protein</span></span><em class="${r.m.sure ? 'ok' : 'chk'}">${r.m.sure ? '✓' : 'Check this'}</em></label>`
+      : `<div class="pm none"><span><small>${esc(r.p.line)}</small><b>No match</b><span class="note">Add it from the recipe screen with search.</span></span></div>`).join('')}</div>
+    <button class="go" id="padd">Add ${rows.filter(r => r.on).length} to the recipe</button>
+    <div class="center"><button class="lk" id="pedit">Back to the pasted list</button></div>`, sh => {
+    sh.querySelectorAll('[data-pm]').forEach(c => c.onchange = () => { rows[+c.dataset.pm].on = c.checked; $('#padd', sh).textContent = `Add ${rows.filter(r => r.on).length} to the recipe`; });
+    $('#pedit', sh).onclick = () => pasteSheet(text);
+    $('#padd', sh).onclick = () => { rows.filter(r => r.on).forEach(({ p, m }) => { const f = m.f, k = m.mult;
+        const it = { foodId: f.id, name: f.name, portion: m.what.slice(0, 60), from: p.line.slice(0, 120), mult: k, cal: f.cal * k, pro: f.pro * k, est: !!(f.est || !m.sure) };
+        ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (f[n] != null) it[n] = f[n] * k; }); recipeDraft.items.push(it); });
+      save(); recipeSheet(); };
+  });
+  draw();
 }
 function recipeAmount(f) {
   if (!f) return;
@@ -1980,7 +2146,7 @@ function helpSheet() {
     <h3>Having the same again?</h3><p>Under <b>Today so far</b>, tap <b>Same as yesterday</b> and tick what you're having again. Or open any food from an earlier day and tap <b>Have it again today</b>.</p>
     <h3>Change your menu</h3><p>Tap <b>Edit</b> next to My menu. Then tap a food to rename it, move it to another section, fix its numbers or take it off your menu. Tap <b>Done</b> when you're finished. <b>Browse food ideas</b> has 80+ common foods to add.</p>
     <h3>See how you're doing</h3><p>The bars at the top fill as you eat. Gold means you reached the target. The <b>Week</b> tab shows each day; tap a day for everything you had and a note about how it went.</p>
-    <h3>Something new</h3><p>Tap <b>+ Something new</b> under your menu and pick where it's from. <b>From a store</b>: copy the Nutrition Facts box, then say how much you had (like ½ of the package) and whether to keep it: just today, for a few days (leftovers), or on your menu. <b>Homemade</b>: add up the ingredients for the whole batch once. <b>Someone made it, or takeout</b>: pick the closest match and a size. Only know the numbers? <b>Just the numbers</b> takes calories and protein.</p>
+    <h3>Something new</h3><p>Tap <b>+ Something new</b> under your menu and pick where it's from. <b>From a store</b>: scan the barcode (the numbers come from Open Food Facts, a free list of packaged foods, and you check them against the label) or copy the Nutrition Facts box, then say how much you had (like ½ of the package) and whether to keep it: just today, for a few days (leftovers), or on your menu. <b>Homemade</b>: add up the ingredients for the whole batch once. You can search them one by one, or paste the ingredient list from a recipe and check the matches. <b>Someone made it, or takeout</b>: pick the closest match and a size. Only know the numbers? <b>Just the numbers</b> takes calories and protein.</p>
     <h3>Where did that come from?</h3><p>Tap the calories or protein bar to see which foods gave you the most today. On a day's page, tap fat, sodium, potassium or magnesium for the same.</p>
     <h3>Catching up later</h3><p>Logging at the end of the day? Tap <b>Adding something from earlier?</b> above the search box and pick a time, like Lunch. Everything you add next goes at that time until you tap <b>Back to now</b>.</p>
     <h3>Targets</h3><p>Use your dietitian's numbers if you have them. If not, <b>Help me work out my targets</b> in Settings gives an estimate from your age, height, weight, activity and goal. Both targets are a minimum to reach.</p>
@@ -1994,6 +2160,20 @@ function helpSheet() {
 }
 
 /* ---------- settings ---------- */
+// reminders: a home-screen web app can't send its own notifications without a server, so the phone's Clock app does it
+function remindSheet() {
+  openSheet(`<h2>Reminders to eat</h2><p class="sub">On days you don't feel like eating, a nudge helps. This app can't send notifications by itself: that needs an outside server, and this app keeps everything on your phone. Your iPhone's Clock app can do it instead, in about a minute.</p>
+    <div style="margin:8px 0;border:1.5px solid var(--line);border-radius:16px;padding:12px 14px"><b>On your iPhone</b><ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
+      <li>Open the <b>Clock</b> app, then tap <b>Alarms</b>.</li>
+      <li>Tap the <b>+</b> button and set a time, like 10:30 AM.</li>
+      <li>Tap <b>Repeat</b> and pick the days you want (every day is fine).</li>
+      <li>Tap <b>Label</b> and type <b>Quick boost?</b></li>
+      <li>Tap <b>Done</b> (the check mark).</li>
+      <li>Do the same for 2:30 PM and 7:30 PM, or whatever times suit you.</li></ol></div>
+    <p class="note">When it goes off, open this app. Under your menu, "Need a quick boost?" has snack ideas with the numbers already worked out (it appears once you've logged something that day). Tip: a softer alarm sound makes it feel less like a wake-up call. Tap <b>Sound</b> while setting it up.</p>
+    <p class="note">Steps from Apple's page <a href="https://support.apple.com/en-us/118444" target="_blank" rel="noopener">How to set and change alarms on your iPhone</a>.</p>
+    <div class="center"><button class="lk" id="rmb">Back to settings</button></div>`, sh => { $('#rmb', sh).onclick = settingsSheet; });
+}
 function settingsSheet() {
   const tg = targetFor(todayStr()) || { cal: '', pro: '' };
   openSheet(`<h2>Settings</h2><p class="sub">Your diary is saved only on this phone. Nothing is sent anywhere.</p>
@@ -2012,9 +2192,10 @@ function settingsSheet() {
     <button class="go alt" id="dtb">Your drink buttons</button></div>
     <div style="margin-top:22px"><b>Share my menu</b><p class="note">Saves your menu foods as a file to send to a friend. It holds foods only, never your diary. They load it with "Load a file" below.</p><button class="go alt" id="shm">Share my menu</button><p class="note" id="shmsg" role="status"></p></div>
     <div style="margin-top:14px"><label class="sw"><span>Show "Need a quick boost?"</span><input type="checkbox" id="sb" ${D.show.quickBoost && !S.boostOff ? 'checked' : ''}></label></div>
+    <button class="row" id="rmd" style="border-top:1px solid var(--line);margin-top:6px"><span>Set up reminders to eat<small>A nudge on your phone at times you choose, like 10:30, 2:30 and 7:30</small></span><span class="n">›</span></button>
     ${S.sample ? '<div class="center"><button class="lk red" id="cs">Clear the sample foods</button></div>' : ''}
     <div style="margin-top:22px"><b>Start fresh</b><p class="note">Erases everything on this phone: your foods, everything logged, output entries and targets. Save a backup first if you might want any of it.</p><button class="go alt" id="wipe" style="color:var(--red)">Erase everything and start fresh</button><div id="wipeask" hidden><p class="note"><b>Are you sure?</b> This can't be undone unless you have a backup file.</p><div class="two"><button class="go alt" id="wipeno">Keep everything</button><button class="go" id="wipeyes" style="background:var(--red)">Yes, erase it all</button></div></div></div>
-    <p class="note" style="margin-top:16px">Food diary, version one, round one. Built with Claude; it doesn't use Claude or the internet to run.</p>`, sh => { $('#hlp', sh).onclick = helpSheet;
+    <p class="note" style="margin-top:16px">Food diary, version one, round one. Built with Claude; it doesn't use Claude to run. Only barcode lookups use the internet.</p>`, sh => { $('#hlp', sh).onclick = helpSheet; $('#rmd', sh).onclick = remindSheet;
     $('#sth', sh).onclick = () => targetHelper(settingsSheet);
     $('#st', sh).onclick = () => { if (setTargets(num($('#sc', sh).value), num($('#sp', sh).value), $('#serr', sh))) { closeSheet(); render(); toast('Targets saved'); } };
     $('#bk', sh).onclick = () => backup($('#bmsg', sh));
