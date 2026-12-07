@@ -1562,26 +1562,35 @@ function buildSheet(bid, eid, draft) {
   if (kept) draft = kept;
   const parts = draft ? draft.parts : e ? e.parts.map(p => ({ ...p })) : keepLast ? lastParts() : [];
   const time = draft ? draft.time : e ? e.time : defTime();
-  const st = { parts, time, name: draft ? draft.name : '' };
+  const st = { parts, time, name: draft ? draft.name : '', batch: !!(draft && draft.batch), share: draft && draft.share || 0.5 };
+  // B1: a batch made once and shared out over a day or two. You have a share now; the rest waits on the menu as leftovers
+  const SHARES = [['¼', .25], ['⅓', 1 / 3], ['½', .5], ['¾', .75], ['All of it', 1]], shareLbl = () => (SHARES.find(x => Math.abs(x[1] - st.share) < .01) || SHARES[2])[0];
+  const inList = () => st.parts.length ? `<div class="slh">In it, tap an amount to change it</div><div class="inl">${st.parts.map((p, i) => `<div class="inr"><span>${esc(p.name)}</span><button class="chip amt" data-amt="${i}" aria-label="Change the amount of ${esc(p.name)}, now ${esc(shortAmt(p))}">${esc(shortAmt(p))} <span aria-hidden="true" style="display:inline;margin-left:4px">✎</span></button></div>`).join('')}</div>` : '';
   const draw = () => B.slots.map(([slot, label]) => {
     const keys = slotFoods(bid, slot), inSlot = st.parts.filter(p => p.slot === slot);
     inSlot.forEach(p => { if (!keys.includes(p.foodId)) keys.unshift(p.foodId); });
     return `<div class="slh">${label}</div><div class="chips sm-chips">${keys.map(k => { const p = inSlot.find(x => x.foodId === k);
       return `<button class="chip" data-k="${esc(k)}" data-slot="${slot}" aria-pressed="${!!p}">${esc(slotLabel(k))}${p ? `<small> · ${esc(shortAmt(p))}</small>` : ''}</button>`; }).join('')}
       <button class="chip add" data-other="${slot}">+ Other</button></div>`; }).join('');
-  const total = () => { const c = st.parts.reduce((a, p) => a + p.cal, 0), g = st.parts.reduce((a, p) => a + p.pro, 0); return `This ${B.what}: <b>${fmt(c)} cal · ${fmt1(g)} g protein</b>${st.parts.some(p => p.est) ? ' <em class="e">estimate</em>' : ''}`; };
+  const total = () => { const c = st.parts.reduce((a, p) => a + p.cal, 0), g = st.parts.reduce((a, p) => a + p.pro, 0), es = st.parts.some(p => p.est) ? ' <em class="e">estimate</em>' : '';
+    return st.batch && !e ? `Whole batch: ${fmt(c)} cal · ${fmt1(g)} g protein${es}<br>You're having ${shareLbl() === 'All of it' ? 'all of it' : shareLbl()}: <b>${fmt(c * st.share)} cal · ${fmt1(g * st.share)} g protein</b>` : `This ${B.what}: <b>${fmt(c)} cal · ${fmt1(g)} g protein</b>${es}`; };
+  const okLabel = () => e ? 'Save changes' : st.batch && st.share < 1 ? `Add ${shareLbl()} to ${day === todayStr() ? 'today' : esc(shortDate(day))}, keep the rest` : 'Add to ' + (day === todayStr() ? 'today' : esc(shortDate(day)));
+  const batchBox = () => e ? '' : `<label class="f">How much did you make?</label><div class="seg" id="smbt"><button data-bt="0" aria-pressed="${!st.batch}">Just this one</button><button data-bt="1" aria-pressed="${st.batch}">A batch to share out</button></div>
+    ${st.batch ? `<label class="f">How much are you having now?</label><div class="chips" id="smsh">${SHARES.map(([l, v]) => `<button class="chip" data-sh="${v}" aria-pressed="${Math.abs(v - st.share) < .01}">${l}</button>`).join('')}</div><p class="note" style="margin:4px 2px 0">Add the amounts for the whole batch above. The rest goes on your menu as leftovers ${bid === 'smoothie' ? 'until tomorrow' : 'for 3 days'}, to log when you have it.</p>` : ''}`;
   openSheet(`<h2>${esc(B.name)}</h2><p class="sub">${B.hint ? esc(B.hint) + ' ' : ''}Tap to add or take out. Tap a ticked one to change how much. ${e ? '' : keepLast && sm.last ? 'It starts with what you had last time.' : ''}</p>
     ${kept ? `<div class="banner" style="margin:0 0 8px"><span>Your unfinished ${esc(B.what)}, kept from before.</span><button id="smfresh">Start over</button></div>` : ''}
     ${!e && !draft && !keepLast && lastParts().length ? `<button class="dkag" id="smlast" style="margin:0 0 8px">Shortcut: tick what I had last time<small>${esc(lastParts().map(p => p.name).join(', '))}. This adds a new ${esc(B.what)}. The earlier one stays as it is.</small></button>` : ''}
-    <div id="smb">${draw()}</div><div class="sum" id="smt">${total()}</div>
+    <div id="smb">${draw()}</div><div id="smin">${inList()}</div><div id="smbx">${batchBox()}</div><div class="sum" id="smt">${total()}</div>
     <label class="f" for="tm">${e ? 'Time' : 'When'}</label><input class="in" id="tm" type="time" value="${esc(st.time)}">
     <p class="err" id="smerr" role="alert"></p>
-    <div class="stick"><button class="go" id="ok">${e ? 'Save changes' : 'Add to ' + (day === todayStr() ? 'today' : esc(shortDate(day)))}</button></div>
-    <label class="f" for="smname">Save it to my menu too? Give it a name (optional)</label><input class="in" id="smname" placeholder="e.g. Bagel sandwich" maxlength="60" value="${esc(st.name || '')}">
-    <button class="go alt" id="savecombo">${e ? 'Save changes + put it on my menu' : 'Add to today + put it on my menu'}</button><p class="note" style="margin:4px 0 0">It goes in Meals on your menu, so next time it's one tap.</p>
+    <div class="stick"><button class="go" id="ok">${okLabel()}</button></div>
+    <label class="f" for="smname">${st.batch ? 'Give the batch a name (optional)' : 'Save it to my menu too? Give it a name (optional)'}</label><input class="in" id="smname" placeholder="${bid === 'smoothie' ? 'e.g. Berry smoothie' : 'e.g. Bagel sandwich'}" maxlength="60" value="${esc(st.name || '')}">
+    <button class="go alt" id="savecombo" ${st.batch && !e ? 'hidden' : ''}>${e ? 'Save changes + put it on my menu' : 'Add to today + put it on my menu'}</button><p class="note" style="margin:4px 0 0">It goes in Meals on your menu, so next time it's one tap.</p>
     ${e ? `<div class="center"><button class="lk red" id="del">Remove this from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>` : ''}`, sh => {
-    const keepDraft = () => { if (e) return; S.bDraft = { bid, parts: st.parts, time: st.time, name: st.name }; save(); }; keepDraft();
-    const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smt', sh).innerHTML = total(); keepDraft(); };
+    const keepDraft = () => { if (e) return; S.bDraft = { bid, parts: st.parts, time: st.time, name: st.name, batch: st.batch, share: st.share }; save(); }; keepDraft();
+    const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smin', sh).innerHTML = inList(); $('#smbx', sh).innerHTML = batchBox(); $('#smt', sh).innerHTML = total(); $('#ok', sh).textContent = okLabel(); const sc = $('#savecombo', sh); if (sc) sc.hidden = st.batch && !e; keepDraft(); };
+    $('#smin', sh).onclick = ev => { const b = ev.target.closest('[data-amt]'); if (!b) return; st.time = $('#tm', sh).value || st.time; buildAmount(bid, eid, st, st.parts[+b.dataset.amt]); };
+    $('#smbx', sh).onclick = ev => { const t = ev.target.closest('[data-bt]'), h = ev.target.closest('[data-sh]'); if (t) { st.batch = t.dataset.bt === '1'; redraw(); } if (h) { st.share = +h.dataset.sh; redraw(); } };
     const fr = $('#smfresh', sh); if (fr) fr.onclick = () => { S.bDraft = null; save(); buildSheet(bid, eid); };
     $('#smname', sh).oninput = ev => { st.name = ev.target.value; keepDraft(); };
     const sl = $('#smlast', sh); if (sl) sl.onclick = () => { st.parts = lastParts(); sl.remove(); redraw(); };
@@ -1600,6 +1609,18 @@ function buildSheet(bid, eid, draft) {
       st.parts.forEach(p => { const L = sm.seen[p.slot] = sm.seen[p.slot] || []; const i = L.indexOf(p.foodId); if (i >= 0) L.splice(i, 1); L.unshift(p.foodId); });
       sm.last = st.parts.map(p => ({ foodId: p.foodId, mult: p.mult, portion: p.portion, slot: p.slot })); if (!e) S.bDraft = null;
       if (e) { e.parts = st.parts; e.time = t; save(); closeSheet(); render(); if (st.combo) saveBuildCombo(e, st.combo); else toast('Saved'); return; }
+      if (st.batch && st.share < 1) {
+        const k = st.share, lbl = shareLbl(), sc = p => { const q = { ...p, mult: p.mult * k, portion: `${lbl} of ${p.portion}`, cal: p.cal * k, pro: p.pro * k }; ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (p[n] != null) q[n] = p[n] * k; }); return q; };
+        const ne = { id: uid(), date: day, time: t, foodId: sf.id, kind: bid, name: st.name.trim() || B.name, portion: `${lbl} of the batch`, mult: 1, cal: 0, pro: 0, est: false, notes: [], parts: st.parts.map(sc) };
+        // one tap logs all that's left; smaller amounts sit under Change
+        const T = n => st.parts.reduce((a, p) => a + (p[n] || 0), 0), q = 1 - k, until = addDays(todayStr(), bid === 'smoothie' ? 1 : 3);
+        const lf = { id: uid(), name: `${st.name.trim() || B.name}, the rest of the batch`, group: 'Meals', usual: 'all that\'s left', cal: T('cal') * q, pro: T('pro') * q, est: st.parts.some(p => p.est), until,
+          portions: [{ name: 'half of what\'s left', mult: 0.5 }, { name: '¼ of the batch', mult: 0.25 / q }, { name: '⅓ of the batch', mult: (1 / 3) / q }].filter(p => p.mult < 1), source: `Your batch on ${longDate(day)}: ${st.parts.map(p => p.portion + ' ' + p.name).join(', ')}` };
+        ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (st.parts.some(p => p[n] != null)) lf[n] = T(n) * q; });
+        S.log.push(ne); S.foods.push(lf); save(); closeSheet(); render();
+        toast(`Added ${lbl} of the batch. The rest is on your menu until ${shortDate(until)}.`, () => { S.log = S.log.filter(x => x.id !== ne.id); S.foods = S.foods.filter(x => x.id !== lf.id); save(); render(); });
+        return;
+      }
       const ne = { id: uid(), date: day, time: t, foodId: sf.id, kind: bid, name: B.name, portion: '1 ' + B.what, mult: 1, cal: 0, pro: 0, est: false, notes: [], parts: st.parts };
       S.log.push(ne); save(); closeSheet(); render(); if (st.combo) saveBuildCombo(ne, st.combo); else toast(`${B.name} added`, () => { S.log = S.log.filter(x => x.id !== ne.id); save(); render(); });
     };
@@ -1616,9 +1637,9 @@ function saveBuildCombo(e, given) {
   S.foods.push(nf); save(); render(); toast(`${name} is on your menu, in Meals.${typeof given === 'string' && given ? '' : ' To rename it, tap Edit next to My menu.'}`);
 }
 // plain kitchen amounts, worked out from the food's usual amount ("¾ cup", "1 scoop (44 g)", "my small bowl (¾ cup)")
-const KITCHEN = { cup: [['¼ cup', .25], ['⅓ cup', 1 / 3], ['½ cup', .5], ['¾ cup', .75], ['1 cup', 1], ['1½ cups', 1.5], ['2 cups', 2]],
-  tbsp: [['1 tsp', 1 / 3], ['½ tbsp', .5], ['1 tbsp', 1], ['1½ tbsp', 1.5], ['2 tbsp', 2], ['3 tbsp', 3]], tsp: [['½ tsp', .5], ['1 tsp', 1], ['2 tsp', 2], ['1 tbsp', 3]],
-  scoop: [['¼ scoop', .25], ['⅓ scoop', 1 / 3], ['½ scoop', .5], ['1 scoop', 1], ['1½ scoops', 1.5], ['2 scoops', 2]] };
+const KITCHEN = { cup: [['¼ cup', .25], ['⅓ cup', 1 / 3], ['½ cup', .5], ['¾ cup', .75], ['1 cup', 1], ['1½ cups', 1.5], ['2 cups', 2], ['3 cups', 3], ['4 cups', 4]],
+  tbsp: [['1 tsp', 1 / 3], ['½ tbsp', .5], ['1 tbsp', 1], ['1½ tbsp', 1.5], ['2 tbsp', 2], ['3 tbsp', 3], ['4 tbsp', 4]], tsp: [['½ tsp', .5], ['1 tsp', 1], ['2 tsp', 2], ['1 tbsp', 3]],
+  scoop: [['¼ scoop', .25], ['⅓ scoop', 1 / 3], ['½ scoop', .5], ['1 scoop', 1], ['1½ scoops', 1.5], ['2 scoops', 2], ['3 scoops', 3], ['4 scoops', 4]] };
 function unitOf(usual) {
   const m = String(usual || '').match(/(\d+\s*\/\s*\d+|\d+(?:\.\d+)?\s*[½⅓⅔¼¾]?|[½⅓⅔¼¾])\s*(cups?|tbsp|tablespoons?|tsp|teaspoons?|scoops?)\b/i); if (!m) return null;
   let t = m[1].replace(/\s/g, ''), q = 0; const fr = t.match(/[½⅓⅔¼¾]$/); if (fr) { q += FRAC[fr[0]]; t = t.slice(0, -1); }
@@ -2640,5 +2661,9 @@ fetch('my-foods.json').then(r => r.ok ? r.json() : null).then(x => { if (x && x.
 // S1: someone brand new starts with the everyday foods already on their menu (they can take any off), instead of a choice card
 function autoStarter() { if (PRESET || S.starterDone || S.log.length || menuFoods().some(f => !f.kind)) return; addStarter(true); }
 if (DEV) devPanel();
-if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (_) {} }
+if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (_) {}
+  // a new version arrived: reload once so it shows straight away, but never in the middle of something (a window open)
+  const hadSW = !!navigator.serviceWorker.controller; let reloaded = false;
+  const reloadNow = () => { if (reloaded) return; if ($('#layer').innerHTML) { setTimeout(reloadNow, 3000); return; } reloaded = true; location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) reloadNow(); }); }
 }
