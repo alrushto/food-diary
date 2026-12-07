@@ -537,9 +537,11 @@ function howMuchSheet(x) {
     <p class="note" id="hkn" style="margin:4px 2px 0"></p>
     <div id="hgrp"></div>
     <label class="f" for="htm">When</label><input class="in" id="htm" type="time" value="${defTime()}">
-    <button class="go" id="hok">Add to ${isToday ? 'today' : esc(shortDate(day))}</button>
-    <div class="foot"><button class="lk" id="hback">Back to the ${x.recipe ? 'recipe' : 'label'}</button><button class="lk" id="hsave">Save without adding</button></div>`, sh => {
-    const kn = () => { $('#hkn', sh).textContent = st.keep === 'once' ? 'Counted today, then kept in your history and search, not on your menu.' : st.keep === 'few' ? 'On your menu for 5 days, for leftovers. Then it leaves on its own, but stays in your history.' : 'Stays on your menu, so next time it\'s one tap.';
+    <button class="go" id="hok">Add to ${isToday ? 'today' : esc(shortDate(day))} + my menu</button>
+    <button class="go alt" id="hsave">Just put it on my menu<small style="display:block;font-weight:400;font-size:calc(var(--u)*12.5);color:var(--mut)">Not added to ${isToday ? 'today' : 'this day'}. Handy for things you keep on hand, like protein powder.</small></button>
+    <div class="foot"><button class="lk" id="hback">Back to the ${x.recipe ? 'recipe' : 'label'}</button></div>`, sh => {
+    const kn = () => { const ok = $('#hok', sh), dw = isToday ? 'today' : shortDate(day); ok.textContent = st.keep === 'once' ? `Add to ${dw}` : st.keep === 'few' ? `Add to ${dw} + my menu for 5 days` : `Add to ${dw} + my menu`; $('#hsave', sh).style.display = st.keep === 'once' ? 'none' : '';
+      $('#hkn', sh).textContent = st.keep === 'once' ? 'Counted today, then kept in your history and search, not on your menu.' : st.keep === 'few' ? 'On your menu for 5 days, for leftovers. Then it leaves on its own, but stays in your history.' : 'Stays on your menu, so next time it\'s one tap.';
       $('#hgrp', sh).innerHTML = st.keep === 'once' ? '' : `<p class="note" style="margin:6px 2px 0">Menu section: <b>${esc(st.group)}</b> <button class="lk" id="hgc" style="min-height:32px;padding:0 4px;font-size:inherit">change</button></p><div class="chips" id="hgl" style="display:none">${GROUPS.filter(g => g !== 'Build a meal').map(g => `<button class="chip" data-hg="${esc(g)}" aria-pressed="${g === st.group}">${esc(g)}</button>`).join('')}</div>`;
       const c = $('#hgc', sh); if (c) c.onclick = () => { $('#hgl', sh).style.display = ''; c.hidden = true; };
       sh.querySelectorAll('[data-hg]').forEach(b => b.onclick = () => { st.group = b.dataset.hg; kn(); }); };
@@ -1505,9 +1507,13 @@ function bState(bid) {
 }
 const DEF_AMT = {};
 // the foods offered in a row: ones used there before, then the starting suggestions
+// your own menu foods that fit a smoothie row, so a protein powder you saved shows up under Protein powder
+const SLOT_OWN = { smoothie: { protein: f => /protein|whey|collagen/i.test(f.name) && !/bar|pancake|cookie|muffin|ball|bite/i.test(f.name),
+  liquid: f => /\bmilk\b|juice|kefir|coconut water/i.test(f.name) && !/chocolate|powder/i.test(f.name), fruit: f => groupOf(f) === 'Fruit' } };
 function slotFoods(bid, slot) {
   const sm = bState(bid);
   const ids = [...(sm.seen[slot] || [])].filter(k => k.startsWith('L') || food(k));
+  const fit = (SLOT_OWN[bid] || {})[slot]; if (fit) menuFoods().filter(f => !f.kind && fit(f)).forEach(f => { if (!ids.includes(f.id)) ids.push(f.id); });
   for (const d0 of BUILDERS[bid].defaults[slot] || []) {
     let fs = [];
     if (typeof d0 === 'string' && d0.startsWith('own:')) { const nm = d0.slice(4).toLowerCase(), pre = nm.endsWith('*'); fs = S.foods.filter(f => !f.removed && !f.kind && (pre ? f.name.toLowerCase().startsWith(nm.slice(0, -1)) : f.name.toLowerCase() === nm)); }
@@ -1896,7 +1902,7 @@ function logSheet(id, opts = {}) {
     <div class="optp" id="pn" hidden>${notesPicker(notes)}</div>
     ${onMenu ? `<button class="go" id="ok">Add to ${dayWord}</button>`
       : `<button class="go" id="okm">Add to ${dayWord} + my menu</button><button class="go alt" id="ok" style="margin-top:8px">Add to ${dayWord} only</button><p class="note" style="margin:6px 2px 0">"+ my menu" keeps it in ${esc(grp)} for one tap next time. "Only" is for one-offs, like a pat of butter.</p>`}
-    <div class="foot">${opts.menuOnly ? `<button class="lk" id="mo">Only put it on my menu</button>` : ''}<button class="lk" id="brand">Change for my brand</button>${f.src === 'usda' ? '' : `<button class="lk" id="ed">Edit this food</button>`}</div>
+    <div class="foot">${opts.menuOnly || !onMenu ? `<button class="lk" id="mo">Just put it on my menu</button>` : ''}<button class="lk" id="brand">Change for my brand</button>${f.src === 'usda' ? '' : `<button class="lk" id="ed">Edit this food</button>`}</div>
     ${f.src === 'usda' ? `<p class="note center" style="margin:0">Numbers from the USDA food list${f.srcName && f.srcName !== f.name ? `, where it's called "${esc(f.srcName)}"` : ''}.</p>` : ''}`, sh => {
     bindAmount(sh, f, st); bindNotes(sh, notes);
     wireToggle(sh, 'tgx', 'px'); wireToggle(sh, 'tgt', 'pt'); wireToggle(sh, 'tgn', 'pn');
@@ -2215,7 +2221,7 @@ function foodSheet(id, presetName, presetGroup) {
     ${isNew ? `<label class="f">Keep it?</label><div class="seg" id="keep"><button data-v="once" aria-pressed="${st.once}">Just this once</button><button data-v="menu" aria-pressed="${!st.once}">Add to my menu</button></div><p class="note" id="keepNote"></p>` : ''}
 
     <p class="err" id="ferr" role="alert"></p>
-    ${isNew ? `<button class="go" id="saveLog">Save and add to ${day === todayStr() ? 'today' : esc(shortDate(day))}</button><button class="go alt" id="save">Save without adding</button>`
+    ${isNew ? `<button class="go" id="saveLog">Save and add to ${day === todayStr() ? 'today' : esc(shortDate(day))}</button><button class="go alt" id="save">Just save it, without adding to today</button>`
       : `<button class="go" id="save">Save changes</button><div class="center"><button class="lk red" id="rm">${v.once ? 'Forget this food' : 'Take off my menu'}</button></div>`}`, sh => {
     const tr = $('#torec', sh); if (tr) tr.onclick = () => recipeSheet($('#fn', sh).value);
     sh.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.group = b.dataset.g; sh.querySelectorAll('[data-g]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
