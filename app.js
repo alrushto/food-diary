@@ -1531,7 +1531,11 @@ function buildSheet(bid, eid, draft) {
   builderFood(bid);
   const e = eid ? S.log.find(x => x.id === eid) : null;
   const sm = bState(bid);
-  const parts = draft ? draft.parts : e ? e.parts.map(p => ({ ...p })) : (sm.last || []).map(p => { const f = food(p.foodId); return f ? ingPart(f, p.mult, p.portion, p.slot) : null; }).filter(Boolean);
+  // each new build starts empty, so a second sandwich is its own meal; last time's picks are one tap away.
+  // the smoothie keeps starting with the usual choices ticked (A's S1, 2026-12-03), since it's made the same way most days
+  const lastParts = () => (sm.last || []).map(p => { const f = food(p.foodId); return f ? ingPart(f, p.mult, p.portion, p.slot) : null; }).filter(Boolean);
+  const keepLast = bid === 'smoothie';
+  const parts = draft ? draft.parts : e ? e.parts.map(p => ({ ...p })) : keepLast ? lastParts() : [];
   const time = draft ? draft.time : e ? e.time : defTime();
   const st = { parts, time };
   const draw = () => B.slots.map(([slot, label]) => {
@@ -1541,7 +1545,8 @@ function buildSheet(bid, eid, draft) {
       return `<button class="chip" data-k="${esc(k)}" data-slot="${slot}" aria-pressed="${!!p}">${esc(slotLabel(k))}${p ? `<small> · ${esc(shortAmt(p))}</small>` : ''}</button>`; }).join('')}
       <button class="chip add" data-other="${slot}">+ Other</button></div>`; }).join('');
   const total = () => { const c = st.parts.reduce((a, p) => a + p.cal, 0), g = st.parts.reduce((a, p) => a + p.pro, 0); return `This ${B.what}: <b>${fmt(c)} cal · ${fmt1(g)} g protein</b>${st.parts.some(p => p.est) ? ' <em class="e">estimate</em>' : ''}`; };
-  openSheet(`<h2>${esc(B.name)}</h2><p class="sub">${B.hint ? esc(B.hint) + ' ' : ''}Tap to add or take out. Tap a ticked one to change how much. ${e ? '' : sm.last ? 'It starts with what you had last time.' : ''}</p>
+  openSheet(`<h2>${esc(B.name)}</h2><p class="sub">${B.hint ? esc(B.hint) + ' ' : ''}Tap to add or take out. Tap a ticked one to change how much. ${e ? '' : keepLast && sm.last ? 'It starts with what you had last time.' : ''}</p>
+    ${!e && !draft && !keepLast && lastParts().length ? `<button class="dkag" id="smlast" style="margin:0 0 8px">Same as last time<small>${esc(lastParts().map(p => p.name).join(', '))}</small></button>` : ''}
     <div id="smb">${draw()}</div><div class="sum" id="smt">${total()}</div>
     <label class="f" for="tm">${e ? 'Time' : 'When'}</label><input class="in" id="tm" type="time" value="${esc(st.time)}">
     <p class="err" id="smerr" role="alert"></p>
@@ -1549,6 +1554,7 @@ function buildSheet(bid, eid, draft) {
     <div class="center"><button class="lk" id="savecombo">${e ? 'Save this combination as a menu button' : 'Add, and save this combination as a menu button'}</button></div>
     ${e ? `<div class="center"><button class="lk red" id="del">Remove this from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>` : ''}`, sh => {
     const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smt', sh).innerHTML = total(); };
+    const sl = $('#smlast', sh); if (sl) sl.onclick = () => { st.parts = lastParts(); sl.remove(); redraw(); };
     $('#tm', sh).onchange = ev => st.time = ev.target.value || st.time;
     $('#smb', sh).onclick = ev => {
       const o = ev.target.closest('[data-other]'); if (o) { st.time = $('#tm', sh).value || st.time; return buildPick(bid, eid, st, o.dataset.other); }
