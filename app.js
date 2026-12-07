@@ -764,7 +764,7 @@ const POUR = [['½ cup', 125], ['Small glass or box', 200], ['1 cup', 250], ['1�
 const mlText = ml => ml >= 1000 ? `${fmt1(ml / 1000)} L` : `${fmt(ml)} ml`;
 const drinksOn = date => (S.drinks || []).filter(d => d.date === date).sort((a, b) => a.time < b.time ? 1 : -1);
 // drinks with calories, protein or electrolytes count toward the day alongside food
-const dayTotals = date => totals(entriesOn(date).concat(drinksOn(date).filter(d => d.cal != null).map(d => ({ cal: d.cal || 0, pro: d.pro || 0, sod: d.sod ?? undefined, pot: d.pot ?? undefined, mg: d.mg ?? undefined, drink: true }))));
+const dayTotals = date => totals(entriesOn(date).concat(drinksOn(date).filter(d => d.cal != null).map(d => ({ cal: d.cal || 0, pro: d.pro || 0, fat: d.fat ?? undefined, sod: d.sod ?? undefined, pot: d.pot ?? undefined, mg: d.mg ?? undefined, drink: true }))));
 function drinksCard(date) {
   const L = drinksOn(date), ml = L.reduce((a, d) => a + (d.ml || 0), 0), open = !!S.drinksOpen;
   // rehydration drinks (sachets and powders like Liquid IV, LMNT, Organika) are shown apart, as high output leaflets count them separately
@@ -780,14 +780,14 @@ function drinksCard(date) {
     <p class="note" style="margin:6px 2px 0">Drinks you add show in Today so far. To stop tracking drinks, go to Settings, under What to track.</p></section>`;
 }
 function drinkNums(t, d) { const k = t.unit === 'sachet' ? (d.count || 1) : d.ml / (t.base || 250); const v = x => x == null ? null : x * k;
-  return { cal: v(t.cal), pro: v(t.pro), sod: v(t.sod), pot: v(t.pot), mg: v(t.mg), est: !!t.est }; }
+  const o = { cal: v(t.cal), pro: v(t.pro), sod: v(t.sod), pot: v(t.pot), mg: v(t.mg), est: !!t.est }; if (t.fat != null) o.fat = v(t.fat); return o; }
 function drinkSheet(typeId, id) {
   const d0 = id ? (S.drinks || []).find(x => x.id === id) : null;
   const t = drinkTypes().find(x => x.id === (d0 ? (d0.type || d0.kind) : typeId)) || drinkTypes().find(x => x.id === 'other');
   const d = d0 ? { count: 1, ...d0 } : { type: t.id, ml: (S.lastMl || {})[t.id] || t.ml, count: 1, time: defTime(), name: t.ask ? '' : undefined };
   const sachet = t.unit === 'sachet', sizes = sachet ? [['250 ml', 250], ['500 ml', 500], ['750 ml', 750], ['1 L', 1000]] : POUR;
   const custom = !sizes.some(x => x[1] === d.ml);
-  const nums = () => { const n = drinkNums(t, d); return n.cal == null ? '' : `${fmt(n.cal)} cal${n.pro ? ' · ' + fmt1(n.pro) + ' g protein' : ''}${n.sod != null ? ' · ' + fmt(n.sod) + ' mg sodium' : ''}${n.pot != null ? ' · ' + fmt(n.pot) + ' mg potassium' : ''}${n.est ? ' <em class="e">estimate</em>' : ''}`; };
+  const nums = () => { const n = drinkNums(t, d); return n.cal == null ? '' : `${fmt(n.cal)} cal${n.pro ? ' · ' + fmt1(n.pro) + ' g protein' : ''}${n.fat ? ' · ' + fmt1(n.fat) + ' g fat' : ''}${n.mg != null && trackOn('mg') ? ' · ' + fmt(n.mg) + ' mg magnesium' : ''}${n.sod != null ? ' · ' + fmt(n.sod) + ' mg sodium' : ''}${n.pot != null ? ' · ' + fmt(n.pot) + ' mg potassium' : ''}${n.est ? ' <em class="e">estimate</em>' : ''}`; };
   openSheet(`${d0 ? `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>${esc(drinkName(d))}</h2><button class="lk red" id="ddel" style="flex:none;padding-top:2px">Remove</button></div>` : `<h2>${esc(t.name)}</h2>`}
     <p class="sub">${sachet ? 'How many sachets or scoops, and how much water?' : 'How much, and when? A regular mug is about 1 cup (250 ml).'}</p>
     ${t.ask ? `<label class="f" for="dn">What was it?</label><input class="in" id="dn" value="${esc(d.name || '')}" placeholder="e.g. sparkling water, broth">` : ''}
@@ -829,20 +829,25 @@ function drinkTypesSheet() {
 function drinkTypeSheet(id, after) {
   const t0 = id ? drinkTypes().find(x => x.id === id) : null, t = t0 ? { ...t0 } : { name: '', unit: 'pour', base: 250, ml: 250, cal: '', pro: '', sod: '', pot: '' };
   const v = x => x == null ? '' : x;
-  openSheet(`<h2>${t0 ? esc(t0.name) : 'New drink'}</h2>${t0 ? '' : '<p class="sub">It becomes a button in Drinks, so next time it\'s one tap. Copy the numbers from the Nutrition Facts on the package. Leave a box empty if the label doesn\'t list it.</p>'}
+  openSheet(`<h2>${t0 ? esc(t0.name) : 'New drink'}</h2>${t0 ? '' : '<p class="sub">It becomes a button in Drinks, so next time it\'s one tap. Copy the numbers from the Nutrition Facts on the package.</p>'}
     <label class="f" for="tn">Name</label><input class="in" id="tn" value="${esc(t.name)}" placeholder="e.g. Pedialyte, chocolate milk">
     <label class="f">What kind?</label><div class="seg" id="tu"><button data-u="pour" aria-pressed="${t.unit !== 'sachet'}">Ready to drink</button><button data-u="sachet" aria-pressed="${t.unit === 'sachet'}">Powder or sachet</button></div>
     <p class="note" id="tbn">${t.unit === 'sachet' ? 'Numbers below are for 1 sachet or scoop.' : 'Numbers below are for 250 ml (1 cup). If the label is for a different amount, like a 355 ml can, use the numbers for 250 ml or your best guess.'}</p>
     <div class="two"><div><label class="f" for="tc">Calories</label><input class="in" id="tc" inputmode="decimal" value="${v(t.cal)}"></div><div><label class="f" for="tp">Protein (g)</label><input class="in" id="tp" inputmode="decimal" value="${v(t.pro)}"></div></div>
-    <div class="two"><div><label class="f" for="ts">Sodium (mg)</label><input class="in" id="ts" inputmode="decimal" value="${v(t.sod)}"></div><div><label class="f" for="tk">Potassium (mg)</label><input class="in" id="tk" inputmode="decimal" value="${v(t.pot)}"></div></div>${trackOn('mg') ? `<div class="two"><div><label class="f" for="tmg">Magnesium (mg)</label><input class="in" id="tmg" inputmode="decimal" value="${v(t.mg)}"></div></div>` : ''}
+    <p class="note" style="margin:12px 0 0"><b>If listed on the label</b> (leave empty if not)</p>
+    <div class="two"><div><label class="f" for="tf">Fat (g)</label><input class="in" id="tf" inputmode="decimal" value="${v(t.fat)}"></div><div><label class="f" for="ts">Sodium (mg)</label><input class="in" id="ts" inputmode="decimal" value="${v(t.sod)}"></div></div>
+    <div class="two"><div><label class="f" for="tk">Potassium (mg)</label><input class="in" id="tk" inputmode="decimal" value="${v(t.pot)}"></div>${trackOn('mg') ? `<div><label class="f" for="tmg">Magnesium (mg)</label><input class="in" id="tmg" inputmode="decimal" value="${v(t.mg)}"></div>` : '<div></div>'}</div>
+    ${trackOn('mg') ? '' : '<p class="note" style="margin:4px 0 0">Magnesium shows here once it\'s on in Settings, under What to track.</p>'}
     <label class="sw" style="border:0"><span>Show this button</span><input type="checkbox" id="tsh" ${t.hidden ? '' : 'checked'}></label>
     <p class="err" id="terr" role="alert"></p><button class="go" id="tok">${after ? 'Save and add one now' : 'Save'}</button><div class="center"><button class="lk" id="tback">${after ? 'Cancel' : 'Back'}</button>${t0 && !DRINK_TYPES().some(x => x.id === t0.id) ? ' <button class="lk red" id="tdel">Delete</button>' : ''}</div>`, sh => {
     $('#tu', sh).onclick = ev => { const b = ev.target.closest('[data-u]'); if (!b) return; t.unit = b.dataset.u; sh.querySelectorAll('[data-u]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#tbn', sh).textContent = t.unit === 'sachet' ? 'Numbers below are for 1 sachet or scoop.' : 'Numbers below are for 250 ml (1 cup). If the label is for a different amount, like a 355 ml can, use the numbers for 250 ml or your best guess.'; };
     const n = sel => { const x = $(sel, sh).value.trim(); return x === '' ? null : num(x); };
-    $('#tok', sh).onclick = () => { const name = $('#tn', sh).value.trim(); if (!name) { $('#terr', sh).textContent = 'Give it a name.'; return; }
-      Object.assign(t, { name: name.slice(0, 30), cal: n('#tc') ?? 0, pro: n('#tp') ?? 0, sod: n('#ts'), pot: n('#tk'), mg: $('#tmg', sh) ? n('#tmg') : t.mg, hidden: !$('#tsh', sh).checked });
+    $('#tok', sh).onclick = () => { const name = $('#tn', sh).value.trim(), er = $('#terr', sh); if (!name) { er.textContent = 'Give it a name.'; return; }
+      if (n('#tc') == null || !(n('#tc') >= 0)) { er.textContent = 'Add the calories. Use 0 if the label says 0.'; return; }
+      if (n('#tp') == null || !(n('#tp') >= 0)) { er.textContent = 'Add the protein. Use 0 if the label says 0.'; return; }
+      Object.assign(t, { name: name.slice(0, 30), cal: n('#tc'), pro: n('#tp'), fat: n('#tf'), sod: n('#ts'), pot: n('#tk'), mg: $('#tmg', sh) ? n('#tmg') : t.mg, hidden: !$('#tsh', sh).checked });
       if (t.unit === 'sachet') t.ml = t.ml || 500; else if (!t0 || t0.unit === 'sachet') { t.base = 250; t.ml = 250; }
-      if (t0) { if (t0.cal !== t.cal || t0.sod !== t.sod || t0.pot !== t.pot) { t.source = 'Your own numbers'; t.est = false; } Object.assign(t0, t); } else { t.id = uid(); drinkTypes().splice(drinkTypes().length - 1, 0, { source: 'Your own numbers', ...t }); }
+      if (t0) { if (['cal', 'pro', 'fat', 'sod', 'pot', 'mg'].some(k => (t0[k] ?? null) !== (t[k] ?? null))) { t.source = 'Your own numbers'; t.est = false; } Object.assign(t0, t); } else { t.id = uid(); drinkTypes().splice(drinkTypes().length - 1, 0, { source: 'Your own numbers', ...t }); }
       save(); if (after) { render(); after(t0 ? t0.id : t.id); } else drinkTypesSheet(); };
     $('#tback', sh).onclick = () => after ? closeSheet() : drinkTypesSheet();
     const td = $('#tdel', sh); if (td) td.onclick = () => { S.drinkTypes = drinkTypes().filter(x => x.id !== t0.id); save(); drinkTypesSheet(); };
@@ -1824,7 +1829,9 @@ function brandSheet(id, eid) {
     <label class="f" for="bb">Brand (optional)</label><input class="in" id="bb" value="${esc(f.brand || '')}" placeholder="e.g. Liberté, Western Family">
     <label class="f" for="bu">Serving on the label</label><input class="in" id="bu" value="${esc(f.usual || '')}" placeholder="e.g. 175 g, ¾ cup, 1 bar">
     <div class="two"><div><label class="f" for="bc">Calories</label><input class="in" id="bc" inputmode="decimal" value="${f.src === 'usda' ? '' : fmt1(f.cal)}"></div><div><label class="f" for="bp">Protein (g)</label><input class="in" id="bp" inputmode="decimal" value="${f.src === 'usda' ? '' : fmt1(f.pro)}"></div></div>
-    <div class="two"><div><label class="f" for="bf">Fat (g, optional)</label><input class="in" id="bf" inputmode="decimal" value="${f.fat != null && f.src !== 'usda' ? fmt1(f.fat) : ''}"></div>${trackOn('mg') ? `<div><label class="f" for="bm">Magnesium (mg, optional)</label><input class="in" id="bm" inputmode="decimal"></div>` : ''}</div>
+    <p class="note" style="margin:12px 0 0"><b>If listed on the label</b> (leave empty if not)</p>
+    <div class="two"><div><label class="f" for="bf">Fat (g)</label><input class="in" id="bf" inputmode="decimal" value="${f.fat != null && f.src !== 'usda' ? fmt1(f.fat) : ''}"></div><div><label class="f" for="bs">Sodium (mg)</label><input class="in" id="bs" inputmode="decimal"></div></div>
+    <div class="two"><div><label class="f" for="bk">Potassium (mg)</label><input class="in" id="bk" inputmode="decimal"></div>${trackOn('mg') ? `<div><label class="f" for="bm">Magnesium (mg)</label><input class="in" id="bm" inputmode="decimal"></div>` : '<div></div>'}</div>
     <p class="err" id="berr" role="alert"></p><button class="go" id="bok">Save my brand</button>
     <p class="note" style="margin-top:10px">Now: ${esc(f.usual || 'usual amount')}, ${fmt(f.cal)} cal, ${fmt1(f.pro)} g protein${f.est ? ', an estimate' : ''}${f.source ? `. From: ${esc(f.source)}` : ''}.</p>`, sh => {
     $('#bok', sh).onclick = () => {
@@ -1835,8 +1842,8 @@ function brandSheet(id, eid) {
       if (usual !== f.usual) { f.portions = []; delete f.g; }
       Object.assign(f, { usual, cal: c, pro: p, est: false, brand: brand || undefined, src: f.src === 'usda' ? 'label' : f.src, source: `Your label${brand ? ', ' + brand : ''}, entered ${longDate(todayStr())}` });
       if (fat >= 0) f.fat = fat; else delete f.fat;
-      delete f.sod; delete f.pot; delete f.mg; { const bm = $('#bm', sh), m = bm ? num(bm.value) : NaN; if (m >= 0) f.mg = m; }
-      if (e) { const m = e.mult; Object.assign(e, { portion: m === 1 ? usual : `${multWords(m)} × ${usual}`, cal: c * m, pro: p * m, est: false }); if (f.fat != null) e.fat = f.fat * m; else delete e.fat; delete e.sod; delete e.pot; delete e.mg; if (f.mg != null) e.mg = f.mg * m; }
+      delete f.sod; delete f.pot; delete f.mg; { const bm = $('#bm', sh), m = bm ? num(bm.value) : NaN; if (m >= 0) f.mg = m; const so = num($('#bs', sh).value), po = num($('#bk', sh).value); if (so >= 0) f.sod = so; if (po >= 0) f.pot = po; }
+      if (e) { const m = e.mult; Object.assign(e, { portion: m === 1 ? usual : `${multWords(m)} × ${usual}`, cal: c * m, pro: p * m, est: false }); if (f.fat != null) e.fat = f.fat * m; else delete e.fat; delete e.sod; delete e.pot; delete e.mg; if (f.mg != null) e.mg = f.mg * m; if (f.sod != null) e.sod = f.sod * m; if (f.pot != null) e.pot = f.pot * m; }
       save(); closeSheet(); render(); toast(`Saved. ${f.name} now uses ${brand || 'your label'}.`);
     };
   });
@@ -2171,7 +2178,7 @@ function foodSheet(id, presetName, presetGroup) {
     <label class="f" for="fu">Amount these numbers are for</label><input class="in" id="fu" value="${esc(v.usual)}" placeholder="e.g. 1 bar, 1 cup, my small bowl"><p class="note" style="margin:4px 0 0">From a store? Use the serving on the label, like "1 bar", and copy its calories and protein. This is the amount one tap adds. Add other amounts below, like "½ bar".</p>
     <div class="two"><div><label class="f" for="fc">Calories in that amount</label><input class="in" id="fc" inputmode="decimal" value="${v.cal}"></div><div><label class="f" for="fp">Protein (g)</label><input class="in" id="fp" inputmode="decimal" value="${v.pro}"></div></div>
     <label class="sw" style="border:0;margin-top:6px"><span>This is an estimate<small class="note" style="display:block;margin:0">Marked "estimate" wherever it shows</small></span><input type="checkbox" id="fe" ${v.est ? 'checked' : ''}></label>
-    <details class="more"><summary>Fat, sodium${trackOn('mg') ? ', potassium and magnesium' : ' and potassium'} (optional)</summary><div class="three"><div><label class="f" for="ff">Fat (g)</label><input class="in" id="ff" inputmode="decimal" value="${v.fat ?? ''}"></div><div><label class="f" for="fs">Sodium (mg)</label><input class="in" id="fs" inputmode="decimal" value="${v.sod ?? ''}"></div><div><label class="f" for="fk">Potassium (mg)</label><input class="in" id="fk" inputmode="decimal" value="${v.pot ?? ''}"></div></div>${trackOn('mg') ? `<div style="max-width:33%"><label class="f" for="fm">Magnesium (mg)</label><input class="in" id="fm" inputmode="decimal" value="${v.mg != null ? +(+v.mg).toFixed(1) : ''}"></div>` : ''}</details>
+    <details class="more"><summary>Fat, sodium${trackOn('mg') ? ', potassium and magnesium' : ' and potassium'} (if listed on the label)</summary><div class="three"><div><label class="f" for="ff">Fat (g)</label><input class="in" id="ff" inputmode="decimal" value="${v.fat ?? ''}"></div><div><label class="f" for="fs">Sodium (mg)</label><input class="in" id="fs" inputmode="decimal" value="${v.sod ?? ''}"></div><div><label class="f" for="fk">Potassium (mg)</label><input class="in" id="fk" inputmode="decimal" value="${v.pot ?? ''}"></div></div>${trackOn('mg') ? `<div style="max-width:33%"><label class="f" for="fm">Magnesium (mg)</label><input class="in" id="fm" inputmode="decimal" value="${v.mg != null ? +(+v.mg).toFixed(1) : ''}"></div>` : ''}</details>
     <label class="f">Other amounts you have (optional). Say how many of your usual amount each one is.</label><div id="pl">${(v.portions || []).map(prow).join('')}</div><button class="lk" id="pa">+ Add another amount</button>
     ${isNew ? `<label class="f">Keep it?</label><div class="seg" id="keep"><button data-v="once" aria-pressed="${st.once}">Just this once</button><button data-v="menu" aria-pressed="${!st.once}">Add to my menu</button></div><p class="note" id="keepNote"></p>` : ''}
 
