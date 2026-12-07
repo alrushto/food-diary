@@ -7,8 +7,9 @@ const DESIGN = {
   show: { quickBoost: true, todaySoFar: true, moreNumbers: true, undoMessage: true, backupReminder: true }
 };
 const QUICK_NOTES = ['Liked it', 'Thickened output'];
-const GROUPS = ['Build a meal', 'Meals', 'Takeout', 'Sides and staples', 'Breads and baking', 'Snacks', 'Cheese and dairy', 'Protein', 'Fruit', 'Add-ons', 'Other'];
-const groupOf = f => GROUPS.includes(f.group) ? f.group : 'Other';
+const GROUPS = ['Build a meal', 'Meals', 'Takeout', 'Sides and staples', 'Breads and baking', 'Snacks', 'Cheese and dairy', 'Protein', 'Fruit and vegetables', 'Add-ons', 'Other'];
+// V1 (2026-12-07): the Fruit section became Fruit and vegetables; older saved foods move across
+const groupOf = f => { if (f.group === 'Fruit') f.group = 'Fruit and vegetables'; return GROUPS.includes(f.group) ? f.group : 'Other'; };
 // how often each food was logged (on its own or added to something) in the last 30 days
 function useCounts(days = 30) { const since = addDays(todayStr(), -days), c = {}; S.log.forEach(e => { if (e.date < since) return; allParts(e).forEach(p => { if (p.foodId) c[p.foodId] = (c[p.foodId] || 0) + 1; }); }); return c; }
 const KEY = 'food-diary-v1', DKEY = 'food-diary-design';
@@ -42,7 +43,8 @@ function load() {
   catch (_) { canSave = false; return blank(); }
 }
 let S = load();
-const GUESS = {"Premier Protein pancakes": "Breads and baking", "Lay's plain chips": "Snacks", "Pretzel crackers (Costco)": "Snacks", "Cedar Valley pita chips": "Snacks", "Soda crackers": "Snacks", "Cheese slice": "Cheese and dairy", "Old cheddar": "Cheese and dairy", "Marble cheese": "Cheese and dairy", "Brie": "Cheese and dairy", "Babybel": "Cheese and dairy", "Laughing Cow": "Cheese and dairy", "PC lactose-free Greek yogurt": "Cheese and dairy", "Deli ham": "Protein", "Smoked salmon": "Protein", "Renée's cucumber and dill dip": "Add-ons", "Hummus": "Add-ons", "Kirkland almond butter": "Add-ons", "Maple syrup": "Add-ons", "Becel avocado oil margarine": "Add-ons", "Good Protein vanilla": "Protein", "Good Protein chocolate": "Protein", "Good Protein unflavoured": "Protein", "RXBAR": "Protein", "Greek yogurt blueberry muffin": "Breads and baking", "Banana oatmeal muffin": "Breads and baking", "Energy ball": "Snacks", "Meat and cheese lasagna": "Meals", "Maple curry squash soup": "Meals", "Tea biscuit": "Breads and baking", "Bagel": "Breads and baking", "Hellmann's mayo": "Add-ons", "Butter chicken with rice and naan": "Meals", "Annie's mac and cheese": "Meals", "Kraft Dinner": "Meals", "Chapman's lactose-free sugar-free ice cream": "Cheese and dairy", "Banana": "Fruit"};
+{ let ch = false; S.foods.forEach(f => { if (f.group === 'Fruit') { f.group = 'Fruit and vegetables'; ch = true; } }); if ((S.openGroups || []).includes('Fruit')) { S.openGroups = ['Fruit and vegetables']; ch = true; } if (ch) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {} }
+const GUESS = {"Premier Protein pancakes": "Breads and baking", "Lay's plain chips": "Snacks", "Pretzel crackers (Costco)": "Snacks", "Cedar Valley pita chips": "Snacks", "Soda crackers": "Snacks", "Cheese slice": "Cheese and dairy", "Old cheddar": "Cheese and dairy", "Marble cheese": "Cheese and dairy", "Brie": "Cheese and dairy", "Babybel": "Cheese and dairy", "Laughing Cow": "Cheese and dairy", "PC lactose-free Greek yogurt": "Cheese and dairy", "Deli ham": "Protein", "Smoked salmon": "Protein", "Renée's cucumber and dill dip": "Add-ons", "Hummus": "Add-ons", "Kirkland almond butter": "Add-ons", "Maple syrup": "Add-ons", "Becel avocado oil margarine": "Add-ons", "Good Protein vanilla": "Protein", "Good Protein chocolate": "Protein", "Good Protein unflavoured": "Protein", "RXBAR": "Protein", "Greek yogurt blueberry muffin": "Breads and baking", "Banana oatmeal muffin": "Breads and baking", "Energy ball": "Snacks", "Meat and cheese lasagna": "Meals", "Maple curry squash soup": "Meals", "Tea biscuit": "Breads and baking", "Bagel": "Breads and baking", "Hellmann's mayo": "Add-ons", "Butter chicken with rice and naan": "Meals", "Annie's mac and cheese": "Meals", "Kraft Dinner": "Meals", "Chapman's lactose-free sugar-free ice cream": "Cheese and dairy", "Banana": "Fruit and vegetables"};
 S.foods.forEach(f => { if (!f.group && GUESS[f.name]) f.group = GUESS[f.name]; if (f.source) f.source = f.source.replace('Send Claude your recipe to make it exact', 'Edit it to match your recipe').replace('; tell Claude the brand', ''); });
 S.drinks = S.drinks || []; if (!S.track) S.track = { drinks: false, output: (S.outputs || []).length > 0 };
 if (!S.e1) { S.track.drinks = true; S.e1 = true; }
@@ -191,7 +193,7 @@ function render() {
 
   const menu = menuFoods();
   if (!menu.some(f => !f.kind) && !S.log.length && !S.starterDone && !PRESET && LISTERR) h += `<section class="card"><b style="font-size:calc(var(--u)*17)">Start your menu</b><p class="note" style="margin:6px 0 8px">Your menu holds the foods you have often, so logging them is one tap. Pick a way to begin. You can add, change or remove foods any time.</p>
-    <button class="go" data-a="starter">Start with 16 everyday foods</button><p class="note" style="margin:2px 0 8px">Eggs, Greek yogurt, cheddar, milk, peanut butter, banana, apple, toast, oats, rice, chicken, tuna, pretzel crackers and more, with numbers from the USDA food list.</p>
+    <button class="go" data-a="starter">Start with ${STARTER.length} everyday foods</button><p class="note" style="margin:2px 0 8px">Eggs, Greek yogurt, cheddar, milk, peanut butter, banana, apple, applesauce, cooked carrots and squash, toast, oats, rice, chicken, tuna, pretzel crackers and more, with numbers from the USDA food list.</p>
     <button class="go alt" data-a="pickMenu">Load a menu someone shared</button><input type="file" id="ldm" accept=".json,application/json" hidden tabindex="-1" aria-hidden="true">
     <button class="go alt" data-a="starterSkip">Start with an empty menu</button><p class="note" id="stmsg" role="status"></p></section>`;
   const uc = useCounts(), usedB = new Set(S.log.map(e => e.kind).filter(Boolean));
@@ -884,7 +886,11 @@ function drinkTypeSheet(id, after) {
 const STARTER = [['Egg, whole, cooked, hard-boiled', 'Protein', '1 large', 50], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', 'Protein', '3 oz (a palm-size piece)', 85], ['Fish, tuna, light, canned in water, drained solids', 'Protein', '3 oz drained (about ⅔ of a 170 g can)', 85],
   ['Yogurt, Greek, plain, whole milk', 'Cheese and dairy', '¾ cup', 170], ['Cheese, cheddar', 'Cheese and dairy', '1 oz (a piece about the size of your thumb)', 28], ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', 'Cheese and dairy', '1 cup', 244], ['Cheese, cottage, creamed, large or small curd', 'Cheese and dairy', '½ cup', 113],
   ['Peanut butter, smooth style, with salt', 'Add-ons', '1 tbsp', 16], ['Butter, salted', 'Add-ons', '1 tsp', 4.7], ['Honey', 'Add-ons', '1 tbsp', 21],
-  ['Bananas, raw', 'Fruit', '1 medium', 118], ['Apples, raw, with skin', 'Fruit', '1 medium', 182],
+  ['Bananas, raw', 'Fruit and vegetables', '1 medium', 118], ['Apples, raw, with skin', 'Fruit and vegetables', '1 medium', 182],
+  // gentle cooked vegetables for an ileostomy: soft, peeled, low fibre (UCLH leaflet); amounts are USDA household measures
+  ['Applesauce, canned, unsweetened, without added ascorbic acid (includes USDA commodity)', 'Fruit and vegetables', '½ cup', 122], ['Carrots, cooked, boiled, drained, without salt', 'Fruit and vegetables', '½ cup, cooked', 78],
+  ['Squash, winter, butternut, cooked, baked, without salt', 'Fruit and vegetables', '½ cup, cooked', 103], ['Squash, summer, zucchini, includes skin, cooked, boiled, drained, without salt', 'Fruit and vegetables', '½ cup, cooked (peel it if skins bother you)', 90],
+  ['Potatoes, boiled, cooked without skin, flesh, without salt', 'Sides and staples', '½ cup, no skin', 78],
   ['Bread, whole-wheat, commercially prepared, toasted', 'Breads and baking', '1 slice', 25], ['Oats', 'Breads and baking', '½ cup dry', 40],
   ['Rice, white, long-grain, regular, cooked, enriched, with salt', 'Sides and staples', '1 cup', 158], ['KEEBLER, TOWN HOUSE, FLIPSIDES, Pretzel Crackers, Original', 'Snacks', '10 crackers', 30]];
 // set a starter food's usual amount to an everyday size, keeping the list's other measures as extra amounts
@@ -945,9 +951,9 @@ const STARTER_MORE = [
   {"name": "Energy ball", "g": "Snacks", "label": "1 ball", "cal": 110, "pro": 3, "est": true, "source": "Typical recipe, Claude's estimate. Edit it to match your recipe. Assumed oats, peanut butter, honey and chocolate chips"},
   {"name": "Lay's plain chips", "g": "Snacks", "label": "1 handful (about 15 chips, 28 g)", "cal": 160, "pro": 2, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
   {"name": "Cedar Valley pita chips", "g": "Snacks", "label": "about 10 chips (28 g)", "cal": 130, "pro": 3, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
-  ['Mangos, raw', 'Fruit', '1 cup frozen mango pieces', 165], ['Strawberries, frozen, unsweetened', 'Fruit', '1 cup frozen', 149],
-  { name: 'Frozen mixed fruit', g: 'Fruit', label: '1 cup frozen', cal: 70, pro: 1, est: true, source: 'Estimate from USDA strawberries, mango and peaches, unsweetened. Check your bag.' },
-  ['Melons, cantaloupe, raw', 'Fruit', '1 cup cubes', 160],
+  ['Mangos, raw', 'Fruit and vegetables', '1 cup frozen mango pieces', 165], ['Strawberries, frozen, unsweetened', 'Fruit and vegetables', '1 cup frozen', 149],
+  { name: 'Frozen mixed fruit', g: 'Fruit and vegetables', label: '1 cup frozen', cal: 70, pro: 1, est: true, source: 'Estimate from USDA strawberries, mango and peaches, unsweetened. Check your bag.' },
+  ['Melons, cantaloupe, raw', 'Fruit and vegetables', '1 cup cubes', 160],
   ['Cinnamon buns, frosted (includes honey buns)', 'Breads and baking', '1 bun', 65], ['Croissants, butter', 'Breads and baking', '1 medium croissant', 57], ['Bread, white, commercially prepared, toasted', 'Breads and baking', '1 slice', 25],
   ['Snacks, rice cakes, brown rice, plain, unsalted', 'Snacks', '1 rice cake (like Quaker plain)', 9]];
 
@@ -1053,7 +1059,7 @@ async function browseSheet() {
     : `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:12px 2px 4px">${esc(gName(g))}</div>` + items.filter(x => x.g === g).map(x =>
     `<button class="row bz" data-bi="${x.k}" ${x.own ? 'disabled' : ''} aria-pressed="${!!x.own || pick.has(x.k)}"><span>${x.bang ? '<span class="bolt" title="Big boost for calories or protein">⚡</span> ' : ''}${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')).join('');
   openSheet(`<h2>Food ideas</h2><p class="sub">Tick the foods you have often, then add them to your menu. ⚡ marks the biggest boosts for calories or protein. Numbers are from the USDA food list. Ones marked "estimate" are built from USDA parts, so check them against your own portions.</p>
-    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? '<button class="go alt" id="bzst" style="margin:0 0 8px">Add the 16 everyday foods</button>' : ''}${jump()}<div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzok" disabled>Tick foods to add</button></div>`, sh => {
+    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? `<button class="go alt" id="bzst" style="margin:0 0 8px">Add the ${STARTER.length} everyday foods</button>` : ''}${jump()}<div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzok" disabled>Tick foods to add</button></div>`, sh => {
     const bst = $('#bzst', sh); if (bst) bst.onclick = () => addStarter();
     const btn = $('#bzok', sh), upd = () => { btn.disabled = !pick.size; btn.textContent = pick.size ? `Add ${pick.size} to my menu` : 'Tick foods to add'; };
     sh.querySelectorAll('[data-jump]').forEach(j => j.onclick = () => { if (j.dataset.jump === 'Takeout' && !showTake) { showTake = true; $('#bzl', sh).innerHTML = draw(); } const t = $('#bz-' + j.dataset.jump.replace(/\W/g, ''), sh); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
@@ -1193,7 +1199,7 @@ function rank(nm, w) {
 
 
 /* ---------- quick boost: the app picks 3 grab-and-go foods with the most calories and protein ---------- */
-const BOOST_GROUPS = ['Snacks', 'Cheese and dairy', 'Protein', 'Breads and baking', 'Fruit'];
+const BOOST_GROUPS = ['Snacks', 'Cheese and dairy', 'Protein', 'Breads and baking', 'Fruit and vegetables'];
 // how far along the day should be, 0 at 7 am to 1 at 9 pm
 const dayShare = () => { const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); return Math.max(0, Math.min(1, (m - 420) / 840)); };
 function behindBy(tg, t) {
@@ -1281,7 +1287,7 @@ function boostSheet() {
 }
 
 /* ---------- plainer names for the food list (the full USDA name stays as the source) ---------- */
-const NICE = {'KEEBLER, TOWN HOUSE, FLIPSIDES, Pretzel Crackers, Original': 'Pretzel crackers', 
+const NICE = {'Applesauce, canned, unsweetened, without added ascorbic acid (includes USDA commodity)': 'Applesauce, unsweetened', 'Squash, winter, butternut, cooked, baked, without salt': 'Butternut squash, cooked', 'Squash, summer, zucchini, includes skin, cooked, boiled, drained, without salt': 'Zucchini, cooked', 'Potatoes, boiled, cooked without skin, flesh, without salt': 'Potato, boiled, no skin', 'KEEBLER, TOWN HOUSE, FLIPSIDES, Pretzel Crackers, Original': 'Pretzel crackers', 
   "Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained, rinsed in tap water": "Chickpeas, canned",
   "Salad dressing, ranch dressing, regular": "Ranch dressing",
   "Salad dressing, italian dressing, commercial, regular": "Italian dressing",
@@ -1514,7 +1520,7 @@ const builtOwn = k => S.foods.find(f => !f.removed && !f.kind && (f.builtin === 
 // the foods offered in a row: ones used there before, then the starting suggestions
 // your own menu foods that fit a smoothie row, so a protein powder you saved shows up under Protein powder
 const SLOT_OWN = { smoothie: { protein: f => /protein|whey|collagen/i.test(f.name) && !/bar|pancake|cookie|muffin|ball|bite/i.test(f.name),
-  liquid: f => /\bmilk\b|juice|kefir|coconut water/i.test(f.name) && !/chocolate|powder/i.test(f.name), fruit: f => groupOf(f) === 'Fruit' } };
+  liquid: f => /\bmilk\b|juice|kefir|coconut water/i.test(f.name) && !/chocolate|powder/i.test(f.name), fruit: f => groupOf(f) === 'Fruit and vegetables' && !/carrot|squash|zucchini|potato/i.test(f.name) } };
 function slotFoods(bid, slot) {
   const sm = bState(bid);
   const ids = [...(sm.seen[slot] || [])].filter(k => k.startsWith('L') || food(k));
@@ -1887,7 +1893,7 @@ function guessGroup(f) {
   const n = (f.srcName || f.name || '').toLowerCase();
   const R = [[/butter chicken|lasagna|casserole|pizza|mac and cheese|macaroni|\bmeal\b|dinner|stew|soup|chowder|curry|chili|burrito|shepherd|pot pie|stir.fry|with rice/, 'Meals'], [/butter\b(?!milk)|syrup|mayo|sauce|dressing|\boil\b|jam|ketchup|salsa|hummus|honey|cream cheese|sour cream|gravy|spread|dip\b/, 'Add-ons'],
     [/cheese|yogurt|yoghurt|milk|kefir|ice cream|pudding/, 'Cheese and dairy'], [/chicken|beef|pork|turkey|tuna|salmon|fish|egg|ham\b|bacon|sausage|shrimp|tofu|protein/, 'Protein'],
-    [/apple|banana|berr|orange|grape|mango|melon|peach|pear|plum|fruit|kiwi|pineapple|cherr/, 'Fruit'], [/bread|toast|muffin|bagel|croissant|biscuit|pancake|waffle|bun\b|roll\b|cake|cookie|scone/, 'Breads and baking'],
+    [/apple|banana|berr|orange|grape|mango|melon|peach|pear|plum|fruit|kiwi|pineapple|cherr|carrot|squash|zucchini|broccoli|cauliflower|spinach|green beans|\bpeas\b|beets?\b|vegetable|veggie/, 'Fruit and vegetables'], [/bread|toast|muffin|bagel|croissant|biscuit|pancake|waffle|bun\b|roll\b|cake|cookie|scone/, 'Breads and baking'],
     [/rice|pasta|noodle|potato|fries|couscous|quinoa/, 'Sides and staples'], [/chip|cracker|pretzel|\bbar\b|nut|almond|popcorn|granola|candy|chocolate/, 'Snacks']];
   const m = R.find(([r]) => r.test(n)); return m ? m[1] : 'Meals';
 }
