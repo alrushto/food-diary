@@ -1532,12 +1532,12 @@ function buildSheet(bid, eid, draft) {
   const e = eid ? S.log.find(x => x.id === eid) : null;
   const sm = bState(bid);
   // each new build starts empty, so a second sandwich is its own meal; last time's picks are one tap away.
-  // the smoothie keeps starting with the usual choices ticked (A's S1, 2026-12-03), since it's made the same way most days
+  // every builder starts clean (A, 2026-12-07), so nothing looks like editing a past meal
   const lastParts = () => (sm.last || []).map(p => { const f = food(p.foodId); return f ? ingPart(f, p.mult, p.portion, p.slot) : null; }).filter(Boolean);
-  const keepLast = bid === 'smoothie';
+  const keepLast = false;
   const parts = draft ? draft.parts : e ? e.parts.map(p => ({ ...p })) : keepLast ? lastParts() : [];
   const time = draft ? draft.time : e ? e.time : defTime();
-  const st = { parts, time };
+  const st = { parts, time, name: draft ? draft.name : '' };
   const draw = () => B.slots.map(([slot, label]) => {
     const keys = slotFoods(bid, slot), inSlot = st.parts.filter(p => p.slot === slot);
     inSlot.forEach(p => { if (!keys.includes(p.foodId)) keys.unshift(p.foodId); });
@@ -1546,14 +1546,16 @@ function buildSheet(bid, eid, draft) {
       <button class="chip add" data-other="${slot}">+ Other</button></div>`; }).join('');
   const total = () => { const c = st.parts.reduce((a, p) => a + p.cal, 0), g = st.parts.reduce((a, p) => a + p.pro, 0); return `This ${B.what}: <b>${fmt(c)} cal · ${fmt1(g)} g protein</b>${st.parts.some(p => p.est) ? ' <em class="e">estimate</em>' : ''}`; };
   openSheet(`<h2>${esc(B.name)}</h2><p class="sub">${B.hint ? esc(B.hint) + ' ' : ''}Tap to add or take out. Tap a ticked one to change how much. ${e ? '' : keepLast && sm.last ? 'It starts with what you had last time.' : ''}</p>
-    ${!e && !draft && !keepLast && lastParts().length ? `<button class="dkag" id="smlast" style="margin:0 0 8px">Same as last time<small>${esc(lastParts().map(p => p.name).join(', '))}</small></button>` : ''}
+    ${!e && !draft && !keepLast && lastParts().length ? `<button class="dkag" id="smlast" style="margin:0 0 8px">Shortcut: tick what I had last time<small>${esc(lastParts().map(p => p.name).join(', '))}. This adds a new ${esc(B.what)}. The earlier one stays as it is.</small></button>` : ''}
     <div id="smb">${draw()}</div><div class="sum" id="smt">${total()}</div>
     <label class="f" for="tm">${e ? 'Time' : 'When'}</label><input class="in" id="tm" type="time" value="${esc(st.time)}">
     <p class="err" id="smerr" role="alert"></p>
     <div class="stick"><button class="go" id="ok">${e ? 'Save changes' : 'Add to ' + (day === todayStr() ? 'today' : esc(shortDate(day)))}</button></div>
-    <div class="center"><button class="lk" id="savecombo">${e ? 'Save this combination as a menu button' : 'Add, and save this combination as a menu button'}</button></div>
+    <label class="f" for="smname">Save it to my menu too? Give it a name (optional)</label><input class="in" id="smname" placeholder="e.g. Bagel sandwich" maxlength="60" value="${esc(st.name || '')}">
+    <button class="go alt" id="savecombo">${e ? 'Save changes + put it on my menu' : 'Add to today + put it on my menu'}</button><p class="note" style="margin:4px 0 0">It goes in Meals on your menu, so next time it's one tap.</p>
     ${e ? `<div class="center"><button class="lk red" id="del">Remove this from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>` : ''}`, sh => {
     const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smt', sh).innerHTML = total(); };
+    $('#smname', sh).oninput = ev => st.name = ev.target.value;
     const sl = $('#smlast', sh); if (sl) sl.onclick = () => { st.parts = lastParts(); sl.remove(); redraw(); };
     $('#tm', sh).onchange = ev => st.time = ev.target.value || st.time;
     $('#smb', sh).onclick = ev => {
@@ -1569,21 +1571,21 @@ function buildSheet(bid, eid, draft) {
       const t = $('#tm', sh).value || st.time, sf = builderFood(bid);
       st.parts.forEach(p => { const L = sm.seen[p.slot] = sm.seen[p.slot] || []; const i = L.indexOf(p.foodId); if (i >= 0) L.splice(i, 1); L.unshift(p.foodId); });
       sm.last = st.parts.map(p => ({ foodId: p.foodId, mult: p.mult, portion: p.portion, slot: p.slot }));
-      if (e) { e.parts = st.parts; e.time = t; save(); closeSheet(); render(); if (st.combo) saveBuildCombo(e); else toast('Saved'); return; }
+      if (e) { e.parts = st.parts; e.time = t; save(); closeSheet(); render(); if (st.combo) saveBuildCombo(e, st.combo); else toast('Saved'); return; }
       const ne = { id: uid(), date: day, time: t, foodId: sf.id, kind: bid, name: B.name, portion: '1 ' + B.what, mult: 1, cal: 0, pro: 0, est: false, notes: [], parts: st.parts };
-      S.log.push(ne); save(); closeSheet(); render(); if (st.combo) saveBuildCombo(ne); else toast(`${B.name} added`, () => { S.log = S.log.filter(x => x.id !== ne.id); save(); render(); });
+      S.log.push(ne); save(); closeSheet(); render(); if (st.combo) saveBuildCombo(ne, st.combo); else toast(`${B.name} added`, () => { S.log = S.log.filter(x => x.id !== ne.id); save(); render(); });
     };
-    $('#savecombo', sh).onclick = () => { st.combo = true; $('#ok', sh).onclick(); st.combo = false; };
+    $('#savecombo', sh).onclick = () => { st.combo = ($('#smname', sh).value || '').trim() || true; $('#ok', sh).onclick(); st.combo = false; };
     const d = $('#del', sh); if (d) d.onclick = () => { const i = S.log.indexOf(e), copy = e; S.log.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.log.splice(i, 0, copy); save(); render(); }); };
   });
 }
 // a built meal you have often becomes one menu button with the added-up numbers
-function saveBuildCombo(e) {
+function saveBuildCombo(e, given) {
   const B = BUILDERS[e.kind] || { name: e.name }, nm = e.parts.map(p => p.name.split(',')[0].split(' (')[0]);
-  const name = `${B.name}: ${nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0] || ''}`.slice(0, 80);
+  const name = typeof given === 'string' && given ? given.slice(0, 60) : `${B.name}: ${nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0] || ''}`.slice(0, 80);
   const nf = { id: uid(), group: 'Meals', name, usual: 'as I make it', cal: sumOf(e, 'cal'), pro: sumOf(e, 'pro'), est: entryEst(e), portions: [], source: `Added up from: ${e.parts.map(p => p.portion + ' ' + p.name).join(', ')}` };
   ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (e.parts.some(p => p[k] != null)) nf[k] = sumOf(e, k); });
-  S.foods.push(nf); save(); render(); toast(`Saved to Meals on your menu. To rename it, tap Edit next to My menu.`);
+  S.foods.push(nf); save(); render(); toast(`${name} is on your menu, in Meals.${typeof given === 'string' && given ? '' : ' To rename it, tap Edit next to My menu.'}`);
 }
 function buildAmount(bid, eid, st, p) {
   const f = food(p.foodId) || { ...p, cal: p.cal / p.mult, pro: p.pro / p.mult, portions: [] }, a = { mult: p.mult, portion: p.portion };
