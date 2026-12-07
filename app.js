@@ -106,15 +106,41 @@ function bars(t, tg) {
 }
 const tileNums = f => isBuild(f.kind) ? 'build it your way' : `${fmt(f.cal)} cal · ${fmt1(f.pro)} g`;
 
-// show the Home Screen note only on an iPhone or iPad, in the browser (not when opened from the Home Screen icon), and not in the preview
+// Home Screen note: the buttons change with phone and browser updates, so the app names no buttons itself.
+// It says what to do in one line and links to the phone or browser maker's own help page, which they keep up to date.
+// Pages opened and checked on 2026-12-07.
 let editMenu = false;
+const INSTALL_HELP = {
+  apple: { who: 'Apple', title: 'Bookmark a website in Safari on iPhone', url: 'https://support.apple.com/guide/iphone/bookmark-favorite-webpages-iph42ab2f3a7/ios' },
+  gios: { who: 'Google', title: 'Use web apps (iPhone & iPad)', url: 'https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DiOS' },
+  gand: { who: 'Google', title: 'Use web apps (Android phone & tablet)', url: 'https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DAndroid' }
+};
+const INSTALL_KINDS = ['ios', 'ioschrome', 'iosother', 'android', 'androidother', 'desktop'];
+// which phone and browser this is: '' when opened from the Home Screen icon, or on a test copy (add ?showinstall=ios, ioschrome, iosother, android, androidother or desktop to test)
 function installKind() {
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android = /Android/i.test(ua);
   const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-  const test = (location.search.match(/showinstall=?(\w*)/) || [])[1];
-  if (test !== undefined) return test === 'android' ? 'android' : 'ios';
+  const test = window.PREVIEW_INSTALL || (location.search.match(/showinstall=?(\w*)/) || [])[1];
+  if (test !== undefined) return INSTALL_KINDS.includes(test) ? test : 'ios';
   if (home || !location.hostname.endsWith('github.io')) return '';
-  return ios ? 'ios' : android ? 'android' : '';
+  const inApp = /FBAN|FBAV|Instagram|Line\/|Snapchat|GSA\//.test(ua);
+  if (ios) return /CriOS/.test(ua) ? 'ioschrome' : (inApp || /FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua)) ? 'iosother' : 'ios';
+  if (android) return /Chrome\//.test(ua) && !inApp && !/SamsungBrowser|EdgA|OPR|Firefox|; wv\)/.test(ua) ? 'android' : 'androidother';
+  return 'desktop';
+}
+const helpLink = h => `<a href="${h.url}" target="_blank" rel="noopener">${esc(h.title)}</a>`;
+// the words of the note, for the banner on Today and the page in Settings
+function installText(k) {
+  const again = '<span class="inst-alt">Not working? Open this page in Safari (iPhone) or Chrome (Android).</span>';
+  const then = ' Then open the app from the new icon.';
+  if (k === 'desktop') return `<b>This app is made for your phone.</b> Open <b>${esc(location.host + location.pathname.replace(/index\.html$/, ''))}</b> on your phone, and it will show you how to put it on your Home Screen. A diary on this computer is kept separate from the one on your phone.`;
+  const lead = '<b>Put this on your Home Screen</b> so it opens like an app and keeps your diary safely on your phone. ';
+  if (k === 'iosother' || k === 'androidother') {
+    const h = k === 'iosother' ? INSTALL_HELP.apple : INSTALL_HELP.gand;
+    return lead + `This browser may not offer it. Open this page in ${k === 'iosother' ? 'Safari' : 'Chrome'}, then follow ${h.who}'s own steps: ${helpLink(h)}.` + then;
+  }
+  const h = k === 'ioschrome' ? INSTALL_HELP.gios : k === 'android' ? INSTALL_HELP.gand : INSTALL_HELP.apple;
+  return lead + `The buttons change with phone updates, so follow ${h.who}'s own up-to-date steps: ${helpLink(h)}.` + then + again;
 }
 const needsInstall = () => !!installKind();
 // one question or reminder a day, so they don't pile up: Home Screen note, then ostomy, then weight, then backup
@@ -139,9 +165,7 @@ function render() {
   if (!isToday) h += `<div class="banner"><span>You're looking at a past day. Anything you add goes on ${esc(shortDate(day))}.</span><button data-a="today">Back to today</button></div>`;
   if (!canSave) h += `<div class="banner"><span>This preview can't save. Entries disappear when you close it. The real app on your phone keeps them.</span></div>`;
   const ask = askNow();
-  if (ask === 'install' || (needsInstall() && !S.installHide && !tg)) h += `<div class="banner inst"><span><b>Put this on your Home Screen</b> so it opens like an app and keeps your diary safely on your phone. ${installKind() === 'android'
-    ? 'In your browser (like Chrome), open the menu, usually the 3 dots, and look for <b>Add to Home screen</b> or <b>Install app</b>.'
-    : 'In Safari:<ol class="inst-steps"><li>Tap the 3 dots</li><li>Tap Share</li><li>Scroll down and choose Add to Home Screen</li></ol>'} Then open the app from that new icon.</span><button data-a="installHide" aria-label="Hide this note">Hide</button></div>`;
+  if (ask === 'install' || (needsInstall() && !S.installHide && !tg)) h += `<div class="banner inst"><span>${installText(installKind())}</span><button data-a="installHide" aria-label="Hide this note">Hide</button></div>`;
   if (S.sample) h += `<div class="banner"><span>Sample foods with made-up numbers.</span><button data-a="clearSample">Clear them</button></div>`;
   if (ask === 'backup')
     h += `<div class="banner"><span>${S.lastBackup ? 'Your last backup was over a week ago.' : 'You haven\'t saved a backup yet.'}</span><button data-a="backup">Save one</button></div>`;
@@ -2254,15 +2278,17 @@ function helpSheet() {
 function remindSheet() {
   openSheet(`<h2>Reminders to eat</h2><p class="sub">On days you don't feel like eating, a nudge helps. This app can't send notifications by itself: that needs an outside server, and this app keeps everything on your phone. Your iPhone's Clock app can do it instead, in about a minute.</p>
     <div style="margin:8px 0;border:1.5px solid var(--line);border-radius:16px;padding:12px 14px"><b>On your iPhone</b><ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
-      <li>Open the <b>Clock</b> app, then tap <b>Alarms</b>.</li>
-      <li>Tap the <b>+</b> button and set a time, like 10:30 AM.</li>
-      <li>Tap <b>Repeat</b> and pick the days you want (every day is fine).</li>
-      <li>Tap <b>Label</b> and type <b>Quick boost?</b></li>
-      <li>Tap <b>Done</b> (the check mark).</li>
-      <li>Do the same for 2:30 PM and 7:30 PM, or whatever times suit you.</li></ol></div>
+      <li>Open the <b>Clock</b> app, tap <b>Alarms</b>, then tap <b>+</b> and set a time, like 10:30 AM.</li>
+      <li>Tap <b>Label</b>, type <b>Quick boost?</b>, then tap <b>Done</b>. Do the same for 2:30 PM and 7:30 PM.</li></ol></div>
     <p class="note">When it goes off, open this app. Under your targets, "Need a quick boost?" has snack ideas with the numbers already worked out. It opens by itself when you're behind for the time of day, even if you haven't had anything yet. Tip: a softer alarm sound makes it feel less like a wake-up call. Tap <b>Sound</b> while setting it up.</p>
     <p class="note">Steps from Apple's page <a href="https://support.apple.com/en-us/118444" target="_blank" rel="noopener">How to set and change alarms on your iPhone</a>.</p>
     <div class="center"><button class="lk" id="rmb">Back to settings</button></div>`, sh => { $('#rmb', sh).onclick = settingsSheet; });
+}
+function installSheet() {
+  openSheet(`<h2>${installKind() === 'desktop' ? 'Use it on your phone' : 'Put it on your Home Screen'}</h2><p class="inst-sheet">${installText(installKind())}</p>
+    ${S.installHide ? '<button class="go alt" id="inu">Show this note on Today again</button>' : ''}
+    <div class="center"><button class="lk" id="inb">Back to settings</button></div>`, sh => { $('#inb', sh).onclick = settingsSheet;
+      const u = $('#inu', sh); if (u) u.onclick = () => { S.installHide = false; if (S.ask && S.ask.k !== 'install') S.ask = null; save(); closeSheet(); render(); toast('The note is back on Today.'); }; });
 }
 function settingsSheet() {
   const tg = targetFor(todayStr()) || { cal: '', pro: '' };
@@ -2282,10 +2308,11 @@ function settingsSheet() {
     <button class="go alt" id="dtb">Your drink buttons</button></div>
     <div style="margin-top:22px"><b>Share my menu</b><p class="note">Saves your menu foods as a file to send to a friend. It holds foods only, never your diary. They load it with "Load a file" below.</p><button class="go alt" id="shm">Share my menu</button><p class="note" id="shmsg" role="status"></p></div>
     <div style="margin-top:14px"><label class="sw"><span>Show "Need a quick boost?"</span><input type="checkbox" id="sb" ${D.show.quickBoost && !S.boostOff ? 'checked' : ''}></label></div>
-    <button class="row" id="rmd" style="border-top:1px solid var(--line);margin-top:6px"><span>Set up reminders to eat<small>A nudge on your phone at times you choose, like 10:30, 2:30 and 7:30</small></span><span class="n">›</span></button>
+    ${installKind() ? `<button class="row" id="ins" style="border-top:1px solid var(--line);margin-top:6px"><span>${installKind() === 'desktop' ? 'Use it on your phone' : 'Put this on your Home Screen'}<small>${installKind() === 'desktop' ? 'Where to open it' : "Opens like an app and keeps your diary safe. Links to your phone maker's own steps."}</small></span><span class="n">›</span></button>` : ''}
+    <button class="row" id="rmd" style="border-top:1px solid var(--line);${installKind() ? '' : 'margin-top:6px'}"><span>Set up reminders to eat<small>A nudge on your phone at times you choose, like 10:30, 2:30 and 7:30</small></span><span class="n">›</span></button>
     ${S.sample ? '<div class="center"><button class="lk red" id="cs">Clear the sample foods</button></div>' : ''}
     <div style="margin-top:22px"><b>Start fresh</b><p class="note">Erases everything on this phone: your foods, everything logged, output entries and targets. Save a backup first if you might want any of it.</p><button class="go alt" id="wipe" style="color:var(--red)">Erase everything and start fresh</button><div id="wipeask" hidden><p class="note"><b>Are you sure?</b> This can't be undone unless you have a backup file.</p><div class="two"><button class="go alt" id="wipeno">Keep everything</button><button class="go" id="wipeyes" style="background:var(--red)">Yes, erase it all</button></div></div></div>
-    <p class="note" style="margin-top:16px">Food diary. Built with Claude; it doesn't use Claude to run. Your diary never leaves this phone. The app goes online only to check for its own updates and to look up barcodes.</p>`, sh => { $('#hlp', sh).onclick = helpSheet; $('#rmd', sh).onclick = remindSheet;
+    <p class="note" style="margin-top:16px">Food diary. Built with Claude; it doesn't use Claude to run. Your diary never leaves this phone. The app goes online only to check for its own updates and to look up barcodes.</p>`, sh => { $('#hlp', sh).onclick = helpSheet; $('#rmd', sh).onclick = remindSheet; const ins = $('#ins', sh); if (ins) ins.onclick = installSheet;
     $('#sth', sh).onclick = () => targetHelper(settingsSheet);
     $('#st', sh).onclick = () => { if (setTargets(num($('#sc', sh).value), num($('#sp', sh).value), $('#serr', sh))) { closeSheet(); render(); toast('Targets saved'); } };
     $('#bk', sh).onclick = () => backup($('#bmsg', sh));
@@ -2491,7 +2518,7 @@ app.addEventListener('click', e => {
   else if (act === 'dayTimeline') { S.dayTimeline = !S.dayTimeline; save(); render(); }
   else if (act === 'editMenu') { editMenu = !editMenu; render(); }
   else if (act === 'help') helpSheet();
-  else if (act === 'installHide') { S.installHide = true; save(); render(); }
+  else if (act === 'installHide') { S.installHide = true; save(); render(); toast(`Hidden. To see it again, open Settings and tap ${installKind() === 'desktop' ? 'Use it on your phone' : 'Put this on your Home Screen'}.`); }
   else if (act === 'backup') settingsSheet();
   else if (act === 'exportA') exportForAnalysis($('#emsg'));
   else if (act === 'clearDay') {
