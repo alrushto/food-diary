@@ -42,7 +42,10 @@ button{cursor:pointer}
 .ic{width:44px;height:44px;border-radius:14px;border:0;background:var(--surf);display:grid;place-items:center;color:var(--ink)}
 .ic:disabled{opacity:.35}
 .card{background:var(--surf);border-radius:var(--r);padding:14px;margin-bottom:10px}
-.gb+.gb{margin-top:12px}
+.gb+.gb{margin-top:12px}.gb[data-src]{cursor:pointer;border-radius:10px}
+.doors{display:grid;gap:8px;margin:6px 0 4px}.door{display:block;width:100%;text-align:left;border:1.5px solid var(--line);background:var(--surf);color:var(--ink);border-radius:16px;padding:12px 14px;min-height:64px}.door b{display:block;font-size:calc(var(--u)*17)}.door small{display:block;color:var(--mut);font-size:calc(var(--u)*13.5);margin-top:2px;line-height:1.35}
+.mgl{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;border:0;background:none;color:var(--ink);padding:10px 0 0;margin-top:10px;border-top:1px solid var(--line);font-size:calc(var(--u)*14);text-align:left;min-height:40px}.mgl .chev{color:var(--pro);font-weight:600;font-size:calc(var(--u)*13);flex:none}
+.srcb{display:block;height:5px;border-radius:3px;background:var(--pro);opacity:.55;margin-top:5px}
 .gl{display:flex;justify-content:space-between;gap:8px;font-size:calc(var(--u)*14);margin-bottom:6px}.gl b{font-size:calc(var(--u)*15)}
 .tr{height:var(--barh);border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent);position:relative;overflow:hidden}
 .tr i,.tr u{position:absolute;top:0;bottom:0;left:0}
