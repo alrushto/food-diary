@@ -480,9 +480,9 @@ function newChooser(name = '', group) {
   openSheet(`<h2>Something new</h2><p class="sub">Where is it from? Pick the closest. You can change anything later.</p>
     <div class="doors">
       <button class="door" id="nd-store"><b>From a store</b><small>Packaged or ready-made, like a Costco meal, mini pizzas or a new yogurt. Scan the barcode or copy the label.</small></button>
-      <button class="door" id="nd-home"><b>Homemade</b><small>Muffins, a casserole, soup. Add up the ingredients once.</small></button>
+      <button class="door" id="nd-home"><b>Homemade</b><small>A dish made in a batch and split into servings, like a casserole, muffins or soup. Add up the ingredients once.</small></button>
       <button class="door" id="nd-guess"><b>Someone made it, or takeout</b><small>No label or recipe. Pick the closest match and a size.</small></button>
-      <button class="door" id="nd-build"><b>Build a meal</b><small>A smoothie, pasta bowl, sandwich, tacos and more, from parts you pick.</small></button>
+      <button class="door" id="nd-build"><b>Build a meal</b><small>One plate put together each time, like a sandwich, smoothie or rice bowl. Pick the parts.</small></button>
     </div>
     <div class="foot"><button class="lk" id="nd-num">Just the numbers</button><button class="lk" id="nd-full">Fill in every detail</button></div>`, sh => {
     $('#nd-store', sh).onclick = () => labelSheet({ name, group, ask: true });
@@ -850,7 +850,7 @@ function drinkTypesSheet() {
     <button class="go alt" id="dtadd">+ Add a drink button</button><button class="go" id="dtdone">Done</button>`, sh => {
     sh.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => drinkTypeSheet(b.dataset.dt));
     $('#dtadd', sh).onclick = () => drinkTypeSheet(null); $('#dtdone', sh).onclick = () => { closeSheet(); render(); };
-  });
+  }, settingsSheet);
 }
 function drinkTypeSheet(id, after) {
   const t0 = id ? drinkTypes().find(x => x.id === id) : null, t = t0 ? { ...t0 } : { name: '', unit: 'pour', base: 250, ml: 250, cal: '', pro: '', sod: '', pot: '' };
@@ -877,7 +877,7 @@ function drinkTypeSheet(id, after) {
       save(); if (after) { render(); after(t0 ? t0.id : t.id); } else drinkTypesSheet(); };
     $('#tback', sh).onclick = () => after ? closeSheet() : drinkTypesSheet();
     const td = $('#tdel', sh); if (td) td.onclick = () => { S.drinkTypes = drinkTypes().filter(x => x.id !== t0.id); save(); drinkTypesSheet(); };
-  });
+  }, after ? null : drinkTypesSheet);
 }
 
 /* ---------- a clean start for a new person: 15 everyday foods from the USDA list ---------- */
@@ -1442,9 +1442,9 @@ function plainName(n) {
 const BUILDERS = {
   smoothie: { name: 'Smoothie', what: 'smoothie', slots: [['fruit', 'Fruit or veg'], ['liquid', 'Liquid'], ['protein', 'Protein powder'], ['extras', 'Extras']], defaults: {
     fruit: ['own:Banana', ['Blueberries, frozen, unsweetened', '1 cup frozen', 155], ['Strawberries, frozen, unsweetened', '1 cup frozen', 149], ['Mangos, raw', '1 cup frozen pieces', 165], 'Spinach, raw'],
-    liquid: ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', 'Beverages, almond milk, unsweetened, shelf stable', 'Orange juice, chilled, includes from concentrate', 'Beverages, water, tap, drinking'],
-    protein: ['own:Good Protein*', ['Beverages, Protein powder whey based', '1 scoop (⅓ cup)', 32], ['Beverages, Protein powder soy based', '1 scoop', 45]],
-    extras: ['own:PC lactose-free Greek yogurt', 'own:Kirkland almond butter', 'own:Maple syrup', ['Cereals, oats, regular and quick, not fortified, dry', '¼ cup dry oats', 20], ['Peanut butter, smooth style, with salt', '1 tbsp', 16]] } },
+    liquid: ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', { b: 'oat' }, 'Beverages, almond milk, unsweetened, shelf stable', 'Orange juice, chilled, includes from concentrate', 'Beverages, water, tap, drinking'],
+    protein: ['own:Good Protein*', { b: 'gp' }, ['Beverages, Protein powder whey based', '1 scoop (⅓ cup)', 32], ['Beverages, Protein powder soy based', '1 scoop', 45]],
+    extras: ['own:PC lactose-free Greek yogurt', ['Yogurt, Greek, plain, lowfat', '⅓ cup', 76], 'own:Kirkland almond butter', 'own:Maple syrup', ['Syrups, maple', '1 tbsp', 20], ['Cereals, oats, regular and quick, not fortified, dry', '¼ cup dry oats', 20], ['Peanut butter, smooth style, with salt', '1 tbsp', 16]] } },
   pasta: { name: 'Pasta bowl', what: 'bowl', slots: [['base', 'Pasta'], ['protein', 'Protein'], ['sauce', 'Sauce'], ['veg', 'Veg'], ['extras', 'On top']], defaults: {
     base: [['Pasta, cooked, enriched, with added salt', '1 cup cooked', 124]],
     protein: [['Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned', '3 oz', 85], ['Meatballs, frozen, Italian style', '3 meatballs', 56], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Ground turkey, cooked', '3 oz', 85]],
@@ -1506,6 +1506,11 @@ function bState(bid) {
   S.builders = S.builders || {}; return S.builders[bid] = S.builders[bid] || { last: null, seen: {} };
 }
 const DEF_AMT = {};
+// built-in builder choices that aren't in the USDA list, from labels. Used only when you don't already have your own version
+const BUILT = {
+  gp: { name: 'Good Protein all-in-one, vanilla', match: /^good protein/i, usual: '1 scoop (44 g)', cal: 170, pro: 21, fat: 5, sod: 290, pot: 50, group: 'Protein', source: 'Good Protein vanilla label (44 g rounded scoop), via Voilà and Open Food Facts. Other flavours differ a little: use Change for my brand.' },
+  oat: { name: 'Oat milk, unsweetened', match: /\boat\s*(milk|beverage|drink)\b/i, usual: '1 cup (250 ml)', cal: 40, pro: 1, fat: 2, sod: 90, pot: 200, group: 'Cheese and dairy', source: "Earth's Own Zero Sugar Oat, Original, label as listed on Voilà (1 cup, 250 ml). Brands differ: use Change for my brand." } };
+const builtOwn = k => S.foods.find(f => !f.removed && !f.kind && (f.builtin === k || BUILT[k].match.test(f.name)));
 // the foods offered in a row: ones used there before, then the starting suggestions
 // your own menu foods that fit a smoothie row, so a protein powder you saved shows up under Protein powder
 const SLOT_OWN = { smoothie: { protein: f => /protein|whey|collagen/i.test(f.name) && !/bar|pancake|cookie|muffin|ball|bite/i.test(f.name),
@@ -1516,17 +1521,22 @@ function slotFoods(bid, slot) {
   const fit = (SLOT_OWN[bid] || {})[slot]; if (fit) menuFoods().filter(f => !f.kind && fit(f)).forEach(f => { if (!ids.includes(f.id)) ids.push(f.id); });
   for (const d0 of BUILDERS[bid].defaults[slot] || []) {
     let fs = [];
-    if (typeof d0 === 'string' && d0.startsWith('own:')) { const nm = d0.slice(4).toLowerCase(), pre = nm.endsWith('*'); fs = S.foods.filter(f => !f.removed && !f.kind && (pre ? f.name.toLowerCase().startsWith(nm.slice(0, -1)) : f.name.toLowerCase() === nm)); }
+    if (d0 && d0.b) { const o = builtOwn(d0.b); fs = [o || { bkey: d0.b }]; }
+    else if (typeof d0 === 'string' && d0.startsWith('own:')) { const nm = d0.slice(4).toLowerCase(), pre = nm.endsWith('*'); fs = S.foods.filter(f => !f.removed && !f.kind && (pre ? f.name.toLowerCase().startsWith(nm.slice(0, -1)) : f.name.toLowerCase() === nm)); }
     else if (LIST) { const d = Array.isArray(d0) ? d0[0] : d0, i = LIST.foods.findIndex(x => x[0] === d);
-      if (i >= 0) { if (Array.isArray(d0)) DEF_AMT[i] = [d0[1], d0[2]]; const own = S.foods.find(x => x.src === 'usda' && x.srcName === d); fs = [own || { listIndex: i }]; } }
-    fs.forEach(f => { const key = f.id || 'L' + f.listIndex; if (!ids.includes(key)) ids.push(key); });
+      if (i >= 0) { if (Array.isArray(d0)) DEF_AMT[i] = [d0[1], d0[2]]; const own = S.foods.find(x => x.src === 'usda' && x.srcName === d);
+        // skip a list item when you already have your own food by the same name (your "Maple syrup" over the list's)
+        const twin = !own && LISTP && menuFoods().some(x => !x.kind && x.name.toLowerCase() === LISTP[i].toLowerCase());
+        fs = twin ? [] : [own || { listIndex: i }]; } }
+    fs.forEach(f => { const key = f.id || (f.bkey ? 'B' + f.bkey : 'L' + f.listIndex); if (!ids.includes(key)) ids.push(key); });
   }
   return ids;
 }
 // a list food picked for the first time starts at the everyday amount for that row
-const slotResolve = key => { if (!(key.startsWith('L') && LIST)) return food(key); const i = +key.slice(1), had = S.foods.some(x => x.src === 'usda' && x.srcName === LIST.foods[i][0]);
+const slotResolve = key => { if (key.startsWith('B') && BUILT[key.slice(1)]) { const k = key.slice(1); let f = builtOwn(k); if (!f) { const x = BUILT[k]; f = { id: uid(), builtin: k, name: x.name, usual: x.usual, cal: x.cal, pro: x.pro, fat: x.fat, sod: x.sod, pot: x.pot, group: x.group, src: 'label', source: x.source, portions: [], once: true }; S.foods.push(f); save(); } return f; }
+  if (!(key.startsWith('L') && LIST)) return food(key); const i = +key.slice(1), had = S.foods.some(x => x.src === 'usda' && x.srcName === LIST.foods[i][0]);
   const f = ensureListFood(i); if (!had && DEF_AMT[i]) { setUsual(f, i, DEF_AMT[i][0], DEF_AMT[i][1]); save(); } return f; };
-const slotLabel = key => key.startsWith('L') ? (LISTP ? LISTP[+key.slice(1)] : '') : (food(key) || {}).name || '';
+const slotLabel = key => key.startsWith('B') && BUILT[key.slice(1)] ? BUILT[key.slice(1)].name : key.startsWith('L') ? (LISTP ? LISTP[+key.slice(1)] : '') : (food(key) || {}).name || '';
 const ingPart = (f, mult, portion, slot) => { const p = { foodId: f.id, slot, name: f.name, portion, mult, cal: f.cal * mult, pro: f.pro * mult, est: !!f.est }; if (f.fat != null) p.fat = f.fat * mult; if (f.sod != null) p.sod = f.sod * mult; if (f.pot != null) p.pot = f.pot * mult; if (f.mg != null) p.mg = f.mg * mult; return p; };
 const shortAmt = p => p.portion;
 const smoothieSheet = (eid, draft) => buildSheet('smoothie', eid, draft);
@@ -1541,6 +1551,9 @@ function buildSheet(bid, eid, draft) {
   // every builder starts clean (A, 2026-12-07), so nothing looks like editing a past meal
   const lastParts = () => (sm.last || []).map(p => { const f = food(p.foodId); return f ? ingPart(f, p.mult, p.portion, p.slot) : null; }).filter(Boolean);
   const keepLast = false;
+  // an unfinished build, kept when the window was closed, picks up where it left off
+  const kept = !draft && !e && S.bDraft && S.bDraft.bid === bid && (S.bDraft.parts || []).length ? S.bDraft : null;
+  if (kept) draft = kept;
   const parts = draft ? draft.parts : e ? e.parts.map(p => ({ ...p })) : keepLast ? lastParts() : [];
   const time = draft ? draft.time : e ? e.time : defTime();
   const st = { parts, time, name: draft ? draft.name : '' };
@@ -1552,6 +1565,7 @@ function buildSheet(bid, eid, draft) {
       <button class="chip add" data-other="${slot}">+ Other</button></div>`; }).join('');
   const total = () => { const c = st.parts.reduce((a, p) => a + p.cal, 0), g = st.parts.reduce((a, p) => a + p.pro, 0); return `This ${B.what}: <b>${fmt(c)} cal · ${fmt1(g)} g protein</b>${st.parts.some(p => p.est) ? ' <em class="e">estimate</em>' : ''}`; };
   openSheet(`<h2>${esc(B.name)}</h2><p class="sub">${B.hint ? esc(B.hint) + ' ' : ''}Tap to add or take out. Tap a ticked one to change how much. ${e ? '' : keepLast && sm.last ? 'It starts with what you had last time.' : ''}</p>
+    ${kept ? `<div class="banner" style="margin:0 0 8px"><span>Your unfinished ${esc(B.what)}, kept from before.</span><button id="smfresh">Start over</button></div>` : ''}
     ${!e && !draft && !keepLast && lastParts().length ? `<button class="dkag" id="smlast" style="margin:0 0 8px">Shortcut: tick what I had last time<small>${esc(lastParts().map(p => p.name).join(', '))}. This adds a new ${esc(B.what)}. The earlier one stays as it is.</small></button>` : ''}
     <div id="smb">${draw()}</div><div class="sum" id="smt">${total()}</div>
     <label class="f" for="tm">${e ? 'Time' : 'When'}</label><input class="in" id="tm" type="time" value="${esc(st.time)}">
@@ -1560,8 +1574,10 @@ function buildSheet(bid, eid, draft) {
     <label class="f" for="smname">Save it to my menu too? Give it a name (optional)</label><input class="in" id="smname" placeholder="e.g. Bagel sandwich" maxlength="60" value="${esc(st.name || '')}">
     <button class="go alt" id="savecombo">${e ? 'Save changes + put it on my menu' : 'Add to today + put it on my menu'}</button><p class="note" style="margin:4px 0 0">It goes in Meals on your menu, so next time it's one tap.</p>
     ${e ? `<div class="center"><button class="lk red" id="del">Remove this from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>` : ''}`, sh => {
-    const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smt', sh).innerHTML = total(); };
-    $('#smname', sh).oninput = ev => st.name = ev.target.value;
+    const keepDraft = () => { if (e) return; S.bDraft = { bid, parts: st.parts, time: st.time, name: st.name }; save(); }; keepDraft();
+    const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smt', sh).innerHTML = total(); keepDraft(); };
+    const fr = $('#smfresh', sh); if (fr) fr.onclick = () => { S.bDraft = null; save(); buildSheet(bid, eid); };
+    $('#smname', sh).oninput = ev => { st.name = ev.target.value; keepDraft(); };
     const sl = $('#smlast', sh); if (sl) sl.onclick = () => { st.parts = lastParts(); sl.remove(); redraw(); };
     $('#tm', sh).onchange = ev => st.time = ev.target.value || st.time;
     $('#smb', sh).onclick = ev => {
@@ -1570,13 +1586,13 @@ function buildSheet(bid, eid, draft) {
       const slot = b.dataset.slot, has = st.parts.find(p => p.foodId === b.dataset.k && p.slot === slot);
       if (has) { st.time = $('#tm', sh).value || st.time; return buildAmount(bid, eid, st, has); }
       const f = slotResolve(b.dataset.k); if (!f) return;
-      st.parts.push(ingPart(f, 1, f.usual || 'usual amount', slot)); redraw();
+      st.parts.push(startPart(bid, f, slot)); redraw();
     };
     $('#ok', sh).onclick = () => {
       if (!st.parts.length) { $('#smerr', sh).textContent = 'Tick at least one thing.'; return; }
       const t = $('#tm', sh).value || st.time, sf = builderFood(bid);
       st.parts.forEach(p => { const L = sm.seen[p.slot] = sm.seen[p.slot] || []; const i = L.indexOf(p.foodId); if (i >= 0) L.splice(i, 1); L.unshift(p.foodId); });
-      sm.last = st.parts.map(p => ({ foodId: p.foodId, mult: p.mult, portion: p.portion, slot: p.slot }));
+      sm.last = st.parts.map(p => ({ foodId: p.foodId, mult: p.mult, portion: p.portion, slot: p.slot })); if (!e) S.bDraft = null;
       if (e) { e.parts = st.parts; e.time = t; save(); closeSheet(); render(); if (st.combo) saveBuildCombo(e, st.combo); else toast('Saved'); return; }
       const ne = { id: uid(), date: day, time: t, foodId: sf.id, kind: bid, name: B.name, portion: '1 ' + B.what, mult: 1, cal: 0, pro: 0, est: false, notes: [], parts: st.parts };
       S.log.push(ne); save(); closeSheet(); render(); if (st.combo) saveBuildCombo(ne, st.combo); else toast(`${B.name} added`, () => { S.log = S.log.filter(x => x.id !== ne.id); save(); render(); });
@@ -1593,14 +1609,37 @@ function saveBuildCombo(e, given) {
   ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (e.parts.some(p => p[k] != null)) nf[k] = sumOf(e, k); });
   S.foods.push(nf); save(); render(); toast(`${name} is on your menu, in Meals.${typeof given === 'string' && given ? '' : ' To rename it, tap Edit next to My menu.'}`);
 }
+// plain kitchen amounts, worked out from the food's usual amount ("¾ cup", "1 scoop (44 g)", "my small bowl (¾ cup)")
+const KITCHEN = { cup: [['¼ cup', .25], ['⅓ cup', 1 / 3], ['½ cup', .5], ['¾ cup', .75], ['1 cup', 1], ['1½ cups', 1.5], ['2 cups', 2]],
+  tbsp: [['1 tsp', 1 / 3], ['½ tbsp', .5], ['1 tbsp', 1], ['1½ tbsp', 1.5], ['2 tbsp', 2], ['3 tbsp', 3]], tsp: [['½ tsp', .5], ['1 tsp', 1], ['2 tsp', 2], ['1 tbsp', 3]],
+  scoop: [['¼ scoop', .25], ['⅓ scoop', 1 / 3], ['½ scoop', .5], ['1 scoop', 1], ['1½ scoops', 1.5], ['2 scoops', 2]] };
+function unitOf(usual) {
+  const m = String(usual || '').match(/(\d+\s*\/\s*\d+|\d+(?:\.\d+)?\s*[½⅓⅔¼¾]?|[½⅓⅔¼¾])\s*(cups?|tbsp|tablespoons?|tsp|teaspoons?|scoops?)\b/i); if (!m) return null;
+  let t = m[1].replace(/\s/g, ''), q = 0; const fr = t.match(/[½⅓⅔¼¾]$/); if (fr) { q += FRAC[fr[0]]; t = t.slice(0, -1); }
+  if (t.includes('/')) { const [x, y] = t.split('/').map(Number); q += x / y; } else if (t) q += +t;
+  const u = m[2].toLowerCase(), unit = /^c/.test(u) ? 'cup' : /^(tbsp|tablespoon)/.test(u) ? 'tbsp' : /^(tsp|teaspoon)/.test(u) ? 'tsp' : 'scoop';
+  return q > 0 ? { q, unit } : null;
+}
+// a smoothie-sized start: about ⅓ cup of yogurt, not a whole bowl
+function startPart(bid, f, slot) {
+  const u = unitOf(f.usual);
+  if (bid === 'smoothie' && u && u.unit === 'cup' && /yogh?urt|kefir|cottage/i.test(f.name)) return ingPart(f, (1 / 3) / u.q, '⅓ cup', slot);
+  return ingPart(f, 1, f.usual || 'usual amount', slot);
+}
 function buildAmount(bid, eid, st, p) {
   const f = food(p.foodId) || { ...p, cal: p.cal / p.mult, pro: p.pro / p.mult, portions: [] }, a = { mult: p.mult, portion: p.portion };
-  openSheet(`<h2>${esc(f.name)}</h2><p class="sub">How much?</p>${amountPicker(f, a.mult, a.portion)}
+  const u = unitOf(f.usual), K = u ? KITCHEN[u.unit] : null, same = (x, y) => Math.abs(x - y) < 0.01;
+  const kc = () => K.map(([l, v], i) => `<button class="chip" data-kq="${i}" aria-pressed="${same(a.mult, v / u.q)}">${l}</button>`).join('');
+  openSheet(`<h2>${esc(f.name)}</h2><p class="sub">How much went in?</p>
+    ${K ? `<div class="sum big" id="kas"></div><div class="chips" id="kam">${kc()}</div><details class="more"><summary>Another amount</summary>${amountPicker(f, a.mult, a.portion)}</details>` : amountPicker(f, a.mult, a.portion)}
     <button class="go" id="ok">Done</button><button class="go alt" id="out">Take it out</button>`, sh => {
     bindAmount(sh, f, a);
+    if (K) { const sum = () => { $('#kas', sh).innerHTML = `<b>${fmt(f.cal * a.mult)} cal · ${fmt1(f.pro * a.mult)} g protein</b><span>${esc(a.portion)}</span>`; }; sum();
+      $('#kam', sh).onclick = ev => { const b = ev.target.closest('[data-kq]'); if (!b) return; const [l, v] = K[+b.dataset.kq]; a.mult = v / u.q; a.portion = l; a.est = false; $('#kam', sh).innerHTML = kc(); sum(); };
+      sh.addEventListener('click', ev => { if (ev.target.closest('.more')) setTimeout(() => { $('#kam', sh).innerHTML = kc(); sum(); }, 0); }); }
     $('#ok', sh).onclick = () => { Object.assign(p, ingPart(f, a.mult, a.portion, p.slot)); if (a.est) p.est = true; buildSheet(bid, eid, st); };
     $('#out', sh).onclick = () => { st.parts.splice(st.parts.indexOf(p), 1); buildSheet(bid, eid, st); };
-  });
+  }, () => buildSheet(bid, eid, st));
 }
 function buildPick(bid, eid, st, slot) {
   const B = BUILDERS[bid], label = B.slots.find(x => x[0] === slot)[1];
@@ -1615,10 +1654,10 @@ function buildPick(bid, eid, st, slot) {
     $('#sres', sh).onclick = ev => { const b = ev.target.closest('[data-po],[data-pl]'); if (!b) return;
       const f = b.dataset.po ? food(b.dataset.po) : ensureListFood(+b.dataset.pl);
       const sm = bState(bid); const L = sm.seen[slot] = sm.seen[slot] || []; if (!L.includes(f.id)) L.unshift(f.id); save();
-      const p = ingPart(f, 1, f.usual || 'usual amount', slot); st.parts.push(p); buildAmount(bid, eid, st, p); };
+      const p = startPart(bid, f, slot); st.parts.push(p); buildAmount(bid, eid, st, p); };
     $('#back', sh).onclick = () => buildSheet(bid, eid, st);
     setTimeout(() => $('#sq', sh).focus(), 50);
-  });
+  }, () => buildSheet(bid, eid, st));
 }
 // every builder gets a tile in Meals once; removing one from the menu keeps it removed
 (() => { S.builderTiles = S.builderTiles || {}; let ch = false; if (!S.builderTiles.moved) { const sf = S.foods.find(x => x.kind === 'smoothie'); if (sf && sf.group === 'Meals') sf.group = 'Build a meal'; S.builderTiles.moved = 1; ch = true; } BTILE_ORDER.forEach(b => { if (!S.builderTiles[b]) { builderFood(b); S.builderTiles[b] = 1; ch = true; } }); if (ch) save(); })();
@@ -1719,12 +1758,13 @@ addEventListener('scroll', pinCheck, { passive: true });
 function paint(html) { const app = $('#app'), ae = document.activeElement, inApp = ae && app.contains(ae) && ae !== app, k = inApp ? focusKey(ae) : null;
   app.innerHTML = html; pinCheck(); if (k) { const el = app.querySelector(k); if (el) el.focus({ preventScroll: true }); } }
 /* ---------- sheets ---------- */
-let sheetOpener = null;
-function openSheet(html, bind) {
+let sheetOpener = null, sheetBack = null;
+// back: for a step inside another window (an ingredient's amount, a search). Its Close becomes Back, and closing it any way returns there
+function openSheet(html, bind, back) {
   const ae = document.activeElement; if (!$('#layer').contains(ae)) sheetOpener = focusKey(ae);
-  closeSheet(true); const tt = $('.toast'); tt && tt.remove();
+  closeSheet(true); const tt = $('.toast'); tt && tt.remove(); sheetBack = back || null;
   const L = $('#layer');
-  L.innerHTML = `<div class="dim"></div><div class="sh" role="dialog" aria-modal="true"><div class="shtop" title="Drag down to close"><div class="grab" aria-hidden="true"></div><button class="shx">Close</button></div>${html}</div>`;
+  L.innerHTML = `<div class="dim"></div><div class="sh" role="dialog" aria-modal="true"><div class="shtop" title="Drag down to close"><div class="grab" aria-hidden="true"></div><button class="shx">${back ? 'Back' : 'Close'}</button></div>${html}</div>`;
   const dim = L.querySelector('.dim'), sh = L.querySelector('.sh');
   dim.onclick = () => dismissSheet();
   sh.querySelector('.shx').onclick = () => dismissSheet();
@@ -1752,16 +1792,18 @@ function openSheet(html, bind) {
 // closing by Close, tapping outside, pulling down or Escape: ask first if something was changed
 function dismissSheet() {
   const sh = $('#layer .sh'); if (!sh) return;
+  const leave = () => { if (sheetBack) { const b = sheetBack; sheetBack = null; return b(); } closeSheet(); };
   // a second Close, tap outside or pull down while the question shows means leave
-  if (!sh.dataset.dirty || sh.querySelector('.lv')) return closeSheet();
+  if (!sh.dataset.dirty || sh.querySelector('.lv')) return leave();
   const bar = document.createElement('div'); bar.className = 'lv'; bar.setAttribute('role', 'alertdialog'); bar.setAttribute('aria-label', 'Leave without saving?');
   bar.innerHTML = '<span>Leave without saving your changes?</span><button type="button" class="lvk">Keep editing</button><button type="button" class="lvq">Leave</button>';
   sh.querySelector('.shtop').after(bar); sh.scrollTop = 0;
   bar.querySelector('.lvk').onclick = () => { bar.remove(); };
-  bar.querySelector('.lvq').onclick = () => closeSheet();
+  bar.querySelector('.lvq').onclick = leave;
   bar.querySelector('.lvk').focus({ preventScroll: true });
 }
 function closeSheet(now) {
+  sheetBack = null;
   const L = $('#layer'); if (!L.innerHTML) return;
   if (now) { L.innerHTML = ''; return; }
   L.querySelector('.dim').classList.remove('on'); L.querySelector('.sh').classList.remove('on');
@@ -1836,7 +1878,7 @@ function partSheet(eid, i) {
     bindAmount(sh, f, a);
     $('#ok', sh).onclick = () => { Object.assign(p, { mult: a.mult, portion: a.portion, cal: f.cal * a.mult, pro: f.pro * a.mult, est: !!(f.est || a.est) }); ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (f[k] != null) p[k] = f[k] * a.mult; }); save(); render(); entrySheet(eid); };
     $('#out', sh).onclick = () => { e.parts.splice(i, 1); save(); render(); entrySheet(eid); };
-  });
+  }, () => entrySheet(eid));
 }
 
 // best guess at a menu section from a food's name, for "Add to today + my menu"
@@ -1987,7 +2029,7 @@ function addToSheet(eid, q) {
     draw();
     $('#done', sh).onclick = () => { save(); closeSheet(); render(); };
     const sm = $('#savemenu', sh); if (sm) sm.onclick = () => saveCombo(e);
-  });
+  }, () => entrySheet(eid));
 }
 function partAmount(e, f, q) {
   if (!f) return;
@@ -2147,7 +2189,7 @@ function pasteSheet(text = '') {
     $('#pgo', sh).onclick = async () => { const tx = $('#ptx', sh).value, lines = tx.split(/\n/).map(parseLine).filter(Boolean);
       if (!lines.length) return $('#perr', sh).textContent = 'Paste at least one ingredient, one per line.';
       $('#pgo', sh).textContent = 'Matching...'; await loadList(); pasteCheck(tx, lines); };
-  });
+  }, () => recipeSheet());
 }
 function pasteCheck(text, lines) {
   const rows = lines.map(p => ({ p, m: matchLine(p), on: true }));
@@ -2164,7 +2206,7 @@ function pasteCheck(text, lines) {
         const it = { foodId: f.id, name: f.name, portion: m.what.slice(0, 60), from: p.line.slice(0, 120), mult: k, cal: f.cal * k, pro: f.pro * k, est: !!(f.est || !m.sure) };
         ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (f[n] != null) it[n] = f[n] * k; }); recipeDraft.items.push(it); });
       save(); recipeSheet(); };
-  });
+  }, () => pasteSheet(text));
   draw();
 }
 function recipeAmount(f) {
@@ -2177,7 +2219,7 @@ function recipeAmount(f) {
       if (f.fat != null) p.fat = f.fat * st.mult; if (f.sod != null) p.sod = f.sod * st.mult; if (f.pot != null) p.pot = f.pot * st.mult; if (f.mg != null) p.mg = f.mg * st.mult;
       recipeDraft.items.push(p); if (recipeDraft.todoAt != null && recipeDraft.todo) { recipeDraft.todo.splice(recipeDraft.todoAt, 1); recipeDraft.todoAt = null; recipeDraft.todoWarned = false; } recipeSheet(); };
     $('#back', sh).onclick = () => recipeSheet();
-  });
+  }, () => recipeSheet());
 }
 function saveCombo(e) {
   const name = `${e.name} with ${e.parts.map(p => p.name.split(',')[0].toLowerCase()).join(' and ')}`.slice(0, 80);
@@ -2284,7 +2326,7 @@ function helpSheet() {
     <h3>Patterns</h3><p>The <b>Patterns</b> tab is worked out on your phone from your diary. <b>Worth noticing</b> at the top shows casual notes, like a food that turns up on your best protein days. With Output on, it also shows how output is changing and foods worth a look. They're hints, not proof. <b>My last 2 weeks</b> puts everything on one screen to show someone or copy as text.</p>
     <h3>Keep your diary safe</h3><p>Your diary lives only on this phone. Save a backup file in Settings now and then, especially before getting a new phone.</p>
     <h3>A shortcut</h3><p>Pressing and holding a food on your menu opens its amount screen before adding it.</p></div>
-    <button class="go" id="cl">Got it</button>`, sh => { $('#cl', sh).onclick = closeSheet; });
+    <button class="go" id="cl">Got it</button>`, sh => { $('#cl', sh).onclick = closeSheet; }, settingsSheet);
 }
 
 /* ---------- settings ---------- */
@@ -2296,7 +2338,7 @@ function remindSheet() {
       <li>Tap <b>Label</b>, type <b>Quick boost?</b>, then tap <b>Done</b>. Do the same for 2:30 PM and 7:30 PM.</li></ol></div>
     <p class="note">When it goes off, open this app. Under your targets, "Need a quick boost?" has snack ideas with the numbers already worked out. It opens by itself when you're behind for the time of day, even if you haven't had anything yet. Tip: a softer alarm sound makes it feel less like a wake-up call. Tap <b>Sound</b> while setting it up.</p>
     <p class="note">Steps from Apple's page <a href="https://support.apple.com/en-us/118444" target="_blank" rel="noopener">How to set and change alarms on your iPhone</a>.</p>
-    <div class="center"><button class="lk" id="rmb">Back to settings</button></div>`, sh => { $('#rmb', sh).onclick = settingsSheet; });
+    <div class="center"><button class="lk" id="rmb">Back to settings</button></div>`, sh => { $('#rmb', sh).onclick = settingsSheet; }, settingsSheet);
 }
 function installSheet() {
   openSheet(`<h2>${installKind() === 'desktop' ? 'Use it on your phone' : 'Put it on your Home Screen'}</h2><p class="inst-sheet">${installText(installKind())}</p>
@@ -2380,7 +2422,7 @@ function targetHelper(after) {
       sh.querySelectorAll(`[data-hk="${k}"]`).forEach(c => c.setAttribute('aria-pressed', c === b)); if (k === 'unit') $('#hbody', sh).innerHTML = body(); show(); });
     sh.addEventListener('input', show); show();
     $('#huse', sh).onclick = () => { const r = calc(); if (!r) return; if (setTargets(r.cal, r.pro, $('#herr', sh))) { S.helper = x; save(); closeSheet(); render(); toast('Targets saved'); after && setTimeout(after, 260); } };
-  });
+  }, after || null);
 }
 function whenSheet() {
   const W = [['08:00', 'Breakfast'], ['12:30', 'Lunch'], ['15:30', 'Afternoon'], ['18:00', 'Supper'], ['20:30', 'Evening']];
