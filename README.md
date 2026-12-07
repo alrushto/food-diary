@@ -45,7 +45,7 @@ This also means that if you delete the app from your home screen, clear Safari's
 1. Open the app's web address in **Safari**: https://alrushto.github.io/food-diary/
 2. Add it to your Home Screen. Apple's own steps are here: [Bookmark a website in Safari on iPhone](https://support.apple.com/guide/iphone/bookmark-favorite-webpages-iph42ab2f3a7/ios) (see the part about adding a website icon to the Home Screen).
 3. Open it from the new icon on your Home Screen, not from Safari. It opens full screen like an app.
-4. Enter your own targets from your dietitian. The app never suggests numbers.
+4. Enter your own targets from your dietitian or care team. If you don't have any yet, an optional helper ("Help me work out my targets") gives an estimate. It says first to use your care team's numbers during treatment.
 
 *Note: Apple's page names the buttons for each iOS version. I couldn't read that page from my workspace to confirm the exact button names, so I've linked it rather than guess.*
 
