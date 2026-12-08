@@ -1081,11 +1081,11 @@ function ideaItems() {
     return o; }).filter(Boolean).map(x => Object.assign(x, { bang: x.pro >= 12 || x.cal >= 150 }));
 }
 function addIdea(x) {
-  if (x.kind === 'list') { const f = ensureListFood(x.i); f.once = false; f.removed = false; f.group = x.g; setUsual(f, x.i, x.label, x.gr); return; }
+  if (x.kind === 'list') { const f = ensureListFood(x.i); f.once = false; f.removed = false; f.group = x.g; setUsual(f, x.i, x.label, x.gr); return f; }
   const clean = { group: x.g, name: x.name, usual: x.label, cal: x.cal, pro: x.pro, est: x.est, source: x.source || '', portions: (x.portions || []).map(p => ({ ...p })) };
   ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (x[n] != null) clean[n] = x[n]; });
   const same = S.foods.find(f => !f.sample && f.name.toLowerCase() === x.name.toLowerCase());
-  if (same) { Object.assign(same, clean); delete same.removed; delete same.once; } else S.foods.push({ id: uid(), ...clean });
+  if (same) { Object.assign(same, clean); delete same.removed; delete same.once; return same; } const nf = { id: uid(), ...clean }; S.foods.push(nf); return nf;
 }
 
 // browse the food ideas any time, tick the ones you want, add them to the menu
@@ -1100,14 +1100,21 @@ async function browseSheet() {
     ? `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:16px 2px 4px">Takeout<small>for when you order in</small></div><button class="go alt" data-showtake="1">Show ${items.filter(x => x.g === g).length} takeout dishes</button>`
     : `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:12px 2px 4px">${esc(gName(g))}</div>` + items.filter(x => x.g === g).map(x =>
     `<button class="row bz" data-bi="${x.k}" ${x.own ? 'disabled' : ''} aria-pressed="${!!x.own || pick.has(x.k)}"><span>${x.bang ? '<span class="bolt" title="Big boost for calories or protein">⚡</span> ' : ''}${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')).join('');
-  openSheet(`<h2>Food ideas</h2><p class="sub">Tick the foods you have often, then add them to your menu. ⚡ marks the biggest boosts for calories or protein. Numbers are from the USDA food list. Ones marked "estimate" are built from USDA parts, so check them against your own portions.</p>
-    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? `<button class="go alt" id="bzst" style="margin:0 0 8px">Add the ${STARTER.length} everyday foods</button>` : ''}${jump()}<div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzok" disabled>Tick foods to add</button></div>`, sh => {
+  openSheet(`<h2>Food ideas</h2><p class="sub">Tick foods, then add them to today and your menu, or just your menu. ⚡ marks the biggest boosts for calories or protein. Numbers are from the USDA food list. Ones marked "estimate" are built from USDA parts, so check them against your own portions.</p>
+    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? `<button class="go alt" id="bzst" style="margin:0 0 8px">Add the ${STARTER.length} everyday foods</button>` : ''}${jump()}<div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzt" disabled>Tick foods to add</button><button class="go alt" id="bzok" hidden style="margin-top:8px">Just put them on my menu</button></div>`, sh => {
     const bst = $('#bzst', sh); if (bst) bst.onclick = () => addStarter();
-    const btn = $('#bzok', sh), upd = () => { btn.disabled = !pick.size; btn.textContent = pick.size ? `Add ${pick.size} to my menu` : 'Tick foods to add'; };
+    // A, 2026-12-08: adding to the menu from here can add to today at the same time
+    const btn = $('#bzok', sh), bt = $('#bzt', sh), dw = day === todayStr() ? 'today' : shortDate(day);
+    const upd = () => { bt.disabled = !pick.size; bt.textContent = pick.size ? `Add ${pick.size === 1 ? 'it' : pick.size} to ${dw} + my menu` : 'Tick foods to add'; btn.hidden = !pick.size; btn.textContent = pick.size === 1 ? 'Just put it on my menu' : `Just put ${pick.size} on my menu`; };
     sh.querySelectorAll('[data-jump]').forEach(j => j.onclick = () => { if (j.dataset.jump === 'Takeout' && !showTake) { showTake = true; $('#bzl', sh).innerHTML = draw(); } const t = $('#bz-' + j.dataset.jump.replace(/\W/g, ''), sh); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $('#bzl', sh).onclick = ev => { if (ev.target.closest('[data-showtake]')) { showTake = true; $('#bzl', sh).innerHTML = draw(); return; } const b = ev.target.closest('[data-bi]'); if (!b || b.disabled) return; const k = +b.dataset.bi; pick.has(k) ? pick.delete(k) : pick.add(k); b.setAttribute('aria-pressed', pick.has(k)); upd(); };
     btn.onclick = () => { items.filter(x => pick.has(x.k)).forEach(addIdea);
       S.starterDone = true; save(); closeSheet(); render(); toast(`${pick.size} foods added to your menu`); };
+    // one food: pick how much next. Several: each goes on at its usual amount, changeable from the list
+    bt.onclick = () => { const fs = items.filter(x => pick.has(x.k)).map(addIdea).filter(Boolean); S.starterDone = true; save();
+      if (fs.length === 1) { closeSheet(true); render(); return logSheet(fs[0].id); }
+      const t = defTime(), es = fs.map(f => makeEntry(f, 1, f.usual || 'usual amount', day, t)); S.log.push(...es); save(); closeSheet(); render();
+      toast(`Added ${fs.length} to ${dw} and your menu. Tap one under ${day === todayStr() ? 'Today so far' : 'What you had'} to change how much.`, () => { const ids = new Set(es.map(e => e.id)); S.log = S.log.filter(e => !ids.has(e.id)); save(); render(); }); };
   });
 }
 async function shareMenu(msg) {
