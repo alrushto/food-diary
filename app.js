@@ -71,12 +71,34 @@ const reached = (v, t) => Math.round(v) >= Math.round(t);
 const targetFor = date => { const t = S.targets.filter(x => x.from <= date).sort((a, b) => a.from < b.from ? -1 : 1).pop(); return t || null; };
 const food = id => S.foods.find(f => f.id === id);
 const menuFoods = () => S.foods.filter(f => !f.once && !f.removed && !(f.until && f.until < todayStr()));
-const portionsOf = f => [{ name: f.usual || 'usual amount', mult: 1 }, ...(f.portions || [])];
+const portionsOf = f => { const ps = [{ name: f.usual || 'usual amount', mult: 1 }, ...(f.portions || [])];
+  // soft cheeses sold as a round (brie, camembert): slices of the round are easier to picture than ounces
+  if (f.g > 0 && /\b(camembert|brie)\b/i.test(f.srcName || f.name) && !ps.some(p => /round/.test(p.name))) ps.splice(1, 0, ...ROUND.map(([n, g]) => ({ name: n, mult: g / f.g, est: true })));
+  return ps; };
+// a round of brie or camembert in Canadian stores is usually 125 to 250 g; these slices assume about 225 g, so they are estimates
+const ROUND = [['⅛ of a round (a thin wedge)', 28], ['¼ of a round (a wedge)', 56], ['Half a round', 113], ['A whole round', 225]];
+// amounts you can picture, next to ounces, cups and spoons. Comparisons from MedlinePlus "Portion size", except cheese, where the app has used "the size of your thumb" for 1 oz since 2026-12-07
+const PIC_SRC = 'https://medlineplus.gov/ency/patientinstructions/000337.htm';
+const fracNum = t => { const d = String(t).trim().match(/^\d*\.\d+/); if (d) return +d[0]; const m = String(t).trim().match(/^(\d+)?\s*([½⅓¼¾⅔⅛])?/); if (!m || !(m[1] || m[2])) return null;
+  return (+(m[1] || 0)) + ({ '½': .5, '⅓': 1 / 3, '¼': .25, '¾': .75, '⅔': 2 / 3, '⅛': .125 }[m[2]] || 0); };
+function picHint(f, p) {
+  const nm = (f.srcName || f.name || '').toLowerCase(), t = (p.name || '').toLowerCase(), n = fracNum(t), near = (a, b) => n != null && Math.abs(n - b) < 0.01 && a;
+  if (n == null || /size of|thumb|fist|ball|deck|palm|round/.test(t)) return '';
+  const liquid = /beverage|milk|juice|drink|soup|broth|coffee|tea\b|smoothie|latte|\bwater\b|syrup|sauce|gravy|oil\b|dressing/.test(nm) && !/cheese|chocolate, milk|powder|canned|melon|applesauce/.test(nm);
+  const cheese = /cheese|cheddar|brie|camembert|gouda|mozzarella|swiss|havarti|feta|parmesan|colby|monterey|provolone|edam|gruyere/.test(nm) && !/cottage|cream cheese|cheese, cream|spread|sauce|ricotta|cake|pizza|macaroni|sandwich/.test(nm);
+  const meat = /^(beef|pork|lamb|veal|chicken|turkey|fish|salmon|tuna|ham|game meat)\b/.test(nm) || /\b(chicken|beef|pork|turkey|fish|salmon|meat)\b/.test(nm) && !/soup|broth|noodle|pie|sandwich/.test(nm);
+  if (/\boz\b/.test(t) && !/fl oz/.test(t)) {
+    if (cheese) return near('a piece the size of your thumb', 1) || near('about 1½ thumb-size pieces', 1.5) || near('2 thumb-size pieces', 2) || near('half your thumb', 0.5) || '';
+    if (meat) return near('the size of your palm, or a deck of cards', 3) || near('about half your palm', 1.5) || near('a palm and a half', 4) || '';
+    return ''; }
+  if (/\bcups?\b/.test(t) && !liquid) return near('a baseball, or your fist', 1) || near('half a fist', 0.5) || near('a golf ball', 0.25) || near('about a third of a fist', 1 / 3) || near('a fist and a half', 1.5) || near('2 fists', 2) || near('three quarters of a fist', 0.75) || '';
+  if (/\btbsp\b/.test(t) && !liquid) return near('a ping-pong ball', 2) || near('half a ping-pong ball', 1) || '';
+  return ''; }
 const entriesOn = date => S.log.map((e, i) => [e, i]).filter(x => x[0].date === date).sort((a, b) => (a[0].time < b[0].time ? 1 : a[0].time > b[0].time ? -1 : b[1] - a[1])).map(x => x[0]);
 const allParts = e => [e, ...(e.parts || [])];
 const sumOf = (e, k) => allParts(e).reduce((a, p) => a + (p[k] || 0), 0);
 const entryEst = e => allParts(e).some(p => p.est);
-const totals = list => list.reduce((a, e) => { allParts(e).forEach(p => { a.cal += p.cal; a.pro += p.pro; a.fat += p.fat || 0; a.sod += p.sod || 0; a.pot += p.pot || 0; a.mg += p.mg || 0; if (p.mg != null) a.mgN++; else if (!p.drink) a.noMg++; a.hasMore = a.hasMore || p.fat != null || p.sod != null || p.pot != null; }); return a; }, { cal: 0, pro: 0, fat: 0, sod: 0, pot: 0, mg: 0, mgN: 0, noMg: 0, hasMore: false });
+const totals = list => list.reduce((a, e) => { allParts(e).forEach(p => { a.cal += p.cal; a.pro += p.pro; a.fat += p.fat || 0; a.sod += p.sod || 0; a.pot += p.pot || 0; a.mg += p.mg || 0; if (p.mg != null) a.mgN++; else if (!p.other) a.noMg++; a.hasMore = a.hasMore || p.fat != null || p.sod != null || p.pot != null; }); return a; }, { cal: 0, pro: 0, fat: 0, sod: 0, pot: 0, mg: 0, mgN: 0, noMg: 0, hasMore: false });
 function makeEntry(f, mult, portionName, date, time, notes, est) {
   const e = { id: uid(), date, time, foodId: f.id, name: f.name, portion: portionName, mult, cal: f.cal * mult, pro: f.pro * mult, est: !!(f.est || est), notes: notes || [] };
   if (f.fat != null) e.fat = f.fat * mult; if (f.sod != null) e.sod = f.sod * mult; if (f.pot != null) e.pot = f.pot * mult; if (f.mg != null) e.mg = f.mg * mult;
@@ -179,13 +201,13 @@ function render() {
       <div class="two"><div><label class="f" for="t-cal">Calories a day</label><input class="in" id="t-cal" inputmode="numeric" placeholder="e.g. 2000"></div>
       <div><label class="f" for="t-pro">Protein a day (g)</label><input class="in" id="t-pro" inputmode="decimal" placeholder="e.g. 90"></div></div><p class="err" id="t-err" role="alert"></p>
       <button class="go" data-a="setTargets">Save my targets</button><p class="note" style="margin:8px 0 0">Everything you enter stays on this phone. Nothing is sent anywhere.</p><button class="lk" data-a="tHelp" style="display:block;margin:4px auto 0">Don't know your numbers? Help me work them out</button></section>`;
-  } else h += `<section class="card">${bars(t, tg)}${mgLine(t)}${lastFoodLine()}</section>`;
+  } else h += `<section class="card">${bars(t, tg)}${mgLine(t)}${lastFoodLine()}${list.length || drinksOn(day).length ? `<button class="lk fdl" data-a="dayPage">See the full day<span aria-hidden="true"> ›</span><small>every number, drinks and notes</small></button>` : ''}</section>`;
   if (tg) h = `<div class="pin" id="pin" aria-hidden="true">${[['Calories', t.cal, tg.cal, '', 'var(--cal)'], ['Protein', t.pro, tg.pro, ' g', 'var(--pro)']].map(([n, v, g, u, c]) => `<div><span><b>${n}</b> ${fmt(v)} of ${fmt(g)}${u}</span>${miniBar(v, g, c)}</div>`).join('')}</div>` + h;
   h += '</section>';
+  if (trackOn('drinks')) h += `<section class="zone z2" aria-label="Drinks">${drinksCard(day)}</section>`;
   { const br = D.show.quickBoost && !S.boostOff && isToday ? boostRow(tg, t) : ''; if (br) h += `<section class="zone z3" aria-label="Quick boost">${br}</section>`; }
   if (ask === 'ostomy' && isToday) h += `<section class="card ask"><b>Do you have an ostomy?</b><p class="note" style="margin:4px 0 8px">The app can also log each emptying, with the time and its consistency, next to your food and drinks. Looking back over your days can help you and your dietitian spot what makes a difference.</p><div class="two"><button class="go" data-a="outOn" style="margin:0">Turn on Output</button><button class="go alt" data-a="outNo" style="margin:0">No thanks</button></div><p class="note" style="margin:8px 0 0">You can change this any time in Settings, under What to track.</p></section>`;
-  h += '<section class="zone z2" aria-label="My menu and drinks">';
-  if (trackOn('drinks')) h += drinksCard(day);
+  h += '<section class="zone z2" aria-label="My menu">';
   h += `<div class="mh mhe" style="margin-top:2px"><span role="heading" aria-level="2">My menu</span><button class="lk edb" data-a="editMenu" aria-pressed="${editMenu}">${editMenu ? 'Done' : 'Edit'}</button><small>${editMenu ? 'Tap a food to rename it, move it to another section, change its numbers or take it off your menu.' : 'Open a section, then tap a food to add it to today.'}</small></div>`;
   h += logAt() ? `<div class="banner" style="margin-bottom:6px"><span>Foods you add now go at <b>${time12(logAt())}</b>.</span><button data-a="whenNow">Back to now</button></div>`
     : `<button class="lk" data-a="when" style="font-size:calc(var(--u)*13.5);min-height:36px;padding:0 2px;color:var(--mut)">Adding something from earlier? Set the time first</button>`;
@@ -603,14 +625,29 @@ function quickNumbers(name = '') {
 /* ---------- R8: where a number came from: today's top foods for it ---------- */
 const NUTR = { cal: ['calories', '', 0], pro: ['protein', ' g', 1], fat: ['fat', ' g', 1], sod: ['sodium', ' mg', 0], pot: ['potassium', ' mg', 0], mg: ['magnesium', ' mg', 0] };
 function sourcesSheet(k, date = day) {
-  const [word, unit, dp] = NUTR[k], f = v => dp ? fmt1(v) : fmt(v);
-  const rows = entriesOn(date).map(e => [e.name, sumOf(e, k), allParts(e).some(p => p[k] == null)]).concat(drinksOn(date).filter(d => d[k] != null).map(d => [drinkName(d), d[k], false]));
-  const tot = rows.reduce((a, r) => a + r[1], 0), top = rows.filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]), missing = rows.filter(r => r[2] && !r[1]).length;
-  openSheet(`<h2>Where ${date === todayStr() ? "today's" : 'the'} ${word} came from</h2><p class="sub">${top.length ? `${f(tot)}${unit} in all${date === todayStr() ? ' so far' : ''}. Biggest first.` : `Nothing with ${word} logged ${date === todayStr() ? 'yet today' : 'on this day'}.`}</p>
-    ${top.length ? `<div class="ls">${top.slice(0, 8).map(r => `<div class="row"><span>${esc(r[0])}<i class="srcb" style="width:${Math.max(3, r[1] / top[0][1] * 100)}%"></i></span><span class="n">${f(r[1])}${unit}<br><small>${fmt(r[1] / tot * 100)}%</small></span></div>`).join('')}</div>` : ''}
-    ${missing ? `<p class="note">${missing} ${missing === 1 ? 'food has' : 'foods have'} no ${word} number, so ${missing === 1 ? "it isn't" : "they aren't"} counted here.</p>` : ''}
-    <button class="go" id="sok">Done</button>`, sh => { $('#sok', sh).onclick = closeSheet; });
+  const [word, unit, dp] = NUTR[k], f = v => dp ? fmt1(v) : fmt(v), isT = date === todayStr();
+  // every food and drink that day: [name, amount, some part unknown, what tapping it opens]
+  const rows = entriesOn(date).map(e => [e.name, sumOf(e, k), allParts(e).some(p => p[k] == null), { e: e.id }])
+    .concat(drinksOn(date).map(d => [drinkName(d), d[k] || 0, d[k] == null && (d.type || d.kind) !== 'other', { d: d.type || d.kind }]));
+  const tot = rows.reduce((a, r) => a + r[1], 0), top = rows.filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]);
+  // things with no number at all: shown by name so it's clear what isn't counted, with a way to add the number
+  const miss = rows.filter(r => r[2] && !r[1]), seen = new Set(), missU = miss.filter(r => { const key = r[3].d ? 'd' + r[3].d : 'e' + r[0]; if (seen.has(key)) return false; seen.add(key); return true; });
+  const part = rows.filter(r => r[2] && r[1] > 0).length;
+  openSheet(`<h2>Where ${isT ? "today's" : 'the'} ${word} came from</h2><p class="sub">${top.length ? `${f(tot)}${unit} in all${isT ? ' so far' : ''}, from food and drinks. Biggest first.` : `Nothing with a ${word} number logged ${isT ? 'yet today' : 'on this day'}.`}</p>
+    ${top.length ? `<div class="ls">${top.slice(0, 10).map(r => `<div class="row"><span>${esc(r[0])}${r[3].d ? ' <small style="display:inline">drink</small>' : ''}<i class="srcb" style="width:${Math.max(3, r[1] / top[0][1] * 100)}%"></i></span><span class="n">${f(r[1])}${unit}<br><small>${fmt(r[1] / tot * 100)}%</small></span></div>`).join('')}</div>` : ''}
+    ${part ? `<p class="note">${part === 1 ? 'One item has' : part + ' items have'} a part with no ${word} number, so ${part === 1 ? 'its' : 'their'} real amount may be a little higher.</p>` : ''}
+    ${missU.length ? `<h3 style="margin:16px 0 4px;font-size:calc(var(--u)*15)">Not counted: no ${word} number yet</h3><p class="note" style="margin:0 0 6px">Tap one to add it from the label${k === 'mg' ? ' (look for Magnesium, often near the bottom)' : ''}. It then counts here and next time.</p>
+      <div class="ls">${missU.map((r, i) => `<button class="row" data-mi="${i}"><span>${esc(r[0])}${r[3].d ? ' <small style="display:inline">drink</small>' : ''}</span><span class="n">Add ›</span></button>`).join('')}</div>` : ''}
+    <button class="go" id="sok">Done</button>`, sh => { $('#sok', sh).onclick = closeSheet;
+    sh.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => { const r = missU[+b.dataset.mi][3];
+      if (r.d) { const t = drinkTypes().find(x => x.id === r.d); if (t) { const back = () => { render(); sourcesSheet(k, date); }; back.label = 'Save'; return drinkTypeSheet(t.id, back); } return; }
+      const e = S.log.find(x => x.id === r.e), fd = e && food(e.foodId);
+      if (fd && !fd.kind && fd.src !== 'usda') return foodSheet(fd.id);
+      if (e) entrySheet(e.id); });
+  });
 }
+// a food that gains a magnesium number: entries logged without one pick it up (other numbers stay as logged)
+function fillFoodMg(f) { if (!f || f.mg == null) return; S.log.forEach(e => allParts(e).forEach(p => { if (p.foodId === f.id && p.mg == null && p.mult != null) p.mg = f.mg * p.mult; })); }
 
 /* ---------- M1: magnesium, simple to turn on, never tied to Output ---------- */
 const MG_WHY = 'People with a high output ileostomy often run low on magnesium, usually without noticing (BAPEN, a UK nutrition group). Tracking it shows which foods bring it in. A low level is checked with a blood test, so ask your care team before changing anything.';
@@ -735,7 +772,7 @@ function renderDay() {
   const dks = drinksOn(d).slice().reverse();
   const drow = x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`;
   const orow = o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}<small>${outBits(o)}${o.note ? ' · ' + esc(o.note) : ''}</small></span><span class="n">${o.score}/10</span></button>`;
-  const moreHtml = `<details class="more"><summary>Fat, sodium${trackOn('mg') ? ', potassium and magnesium' : ' and potassium'}</summary><div class="ls"><button class="row" data-src="fat"><span>Fat</span><span class="n">${fmt1(t.fat)} g ›</span></button><button class="row" data-src="sod"><span>Sodium</span><span class="n">${fmt(t.sod)} mg ›</span></button><button class="row" data-src="pot"><span>Potassium</span><span class="n">${fmt(t.pot)} mg ›</span></button>${trackOn('mg') ? `<button class="row" data-src="mg"><span>Magnesium${t.noMg ? `<small>${t.mgN ? `${t.noMg} ${t.noMg === 1 ? 'food has' : 'foods have'} no magnesium number, so the real total is higher` : 'None of these foods has a magnesium number yet. Foods from the food list have one; for your own, add it in Edit this food.'}</small>` : ''}</span><span class="n">${t.mgN ? `${t.noMg ? 'at least ' : ''}${fmt(t.mg)} mg` : 'no number'}${S.mgAim && t.mgN ? ` of ${fmt(S.mgAim)}` : ''} ›</span></button>` : ''}</div><p class="note">Counts only foods where these numbers are known. Tap one to see where it came from.${trackOn('mg') ? '' : ' <button class="lk" data-a="mgSet" style="min-height:auto;padding:0;font-size:inherit">Track magnesium too?</button>'}</p></details>`;
+  const moreHtml = `<details class="more"><summary>Fat, sodium${trackOn('mg') ? ', potassium and magnesium' : ' and potassium'}</summary><div class="ls"><button class="row" data-src="fat"><span>Fat</span><span class="n">${fmt1(t.fat)} g ›</span></button><button class="row" data-src="sod"><span>Sodium</span><span class="n">${fmt(t.sod)} mg ›</span></button><button class="row" data-src="pot"><span>Potassium</span><span class="n">${fmt(t.pot)} mg ›</span></button>${trackOn('mg') ? `<button class="row" data-src="mg"><span>Magnesium${t.noMg ? `<small>${t.mgN ? `${t.noMg} ${t.noMg === 1 ? 'food or drink has' : 'foods or drinks have'} no magnesium number, so the real total is higher. Tap to see which` : 'None of these foods has a magnesium number yet. Foods from the food list have one; for your own, add it in Edit this food.'}</small>` : ''}</span><span class="n">${t.mgN ? `${t.noMg ? 'at least ' : ''}${fmt(t.mg)} mg` : 'no number'}${S.mgAim && t.mgN ? ` of ${fmt(S.mgAim)}` : ''} ›</span></button>` : ''}</div><p class="note">Counts only foods where these numbers are known. Tap one to see where it came from.${trackOn('mg') ? '' : ' <button class="lk" data-a="mgSet" style="min-height:auto;padding:0;font-size:inherit">Track magnesium too?</button>'}</p></details>`;
   const showTl = !!S.dayTimeline && (dks.length || outs.length);
   if (dks.length || outs.length) h += `<div class="center" style="margin:6px 0 0"><button class="lk" data-a="dayTimeline" style="font-size:calc(var(--u)*14)">${S.dayTimeline ? 'Show as separate lists' : 'Show food, drinks and output as one timeline'}</button></div>`;
   if (showTl) {
@@ -764,27 +801,32 @@ function renderDay() {
 // plain starter buttons for someone new. People who already have buttons keep theirs (A's own list, with brand drinks, is BRAND_DRINKS below)
 // numbers from the USDA food list (Standard Reference 28): brewed coffee or black tea, 250 ml; "with milk" adds 2 tbsp (30 ml) of 2% milk
 const DRINK_TYPES = () => [
-  { id: 'water', name: 'Water', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0, sod: 10, pot: 0, source: 'USDA food list, tap water.' },
-  { id: 'coffee', name: 'Coffee', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0.3, sod: 5, pot: 122, source: 'USDA food list, brewed coffee, black.' },
-  { id: 'coffeemilk', name: 'Coffee with milk', short: 'Coffee + milk', unit: 'pour', base: 250, ml: 250, cal: 17.5, pro: 1.3, sod: 19, pot: 164, source: 'USDA food list: 1 cup brewed coffee with 2 tbsp of 2% milk.' },
-  { id: 'tea', name: 'Tea', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0, sod: 8, pot: 92, source: 'USDA food list, black tea, plain.' },
-  { id: 'teamilk', name: 'Tea with milk', short: 'Tea + milk', unit: 'pour', base: 250, ml: 250, cal: 17.5, pro: 1.0, sod: 22, pot: 134, source: 'USDA food list: 1 cup black tea with 2 tbsp of 2% milk.' },
-  { id: 'milk', name: 'Milk', unit: 'pour', base: 250, ml: 250, cal: 125, pro: 8.3, sod: 118, pot: 350, source: 'USDA food list, 2% milk.' },
-  { id: 'juice', name: 'Small fruit juice', short: 'Juice', unit: 'pour', base: 200, ml: 200, cal: 98, pro: 1.4, sod: 4, pot: 356, source: 'USDA food list, orange juice from concentrate, 200 ml.' },
+  { id: 'water', name: 'Water', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0, sod: 10, pot: 0, mg: 2.5, source: 'USDA food list, tap water.' },
+  { id: 'coffee', name: 'Coffee', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0.3, sod: 5, pot: 122, mg: 7.5, source: 'USDA food list, brewed coffee, black.' },
+  { id: 'coffeemilk', name: 'Coffee with milk', short: 'Coffee + milk', unit: 'pour', base: 250, ml: 250, cal: 17.5, pro: 1.3, sod: 19, pot: 164, mg: 10.8, source: 'USDA food list: 1 cup brewed coffee with 2 tbsp of 2% milk.' },
+  { id: 'tea', name: 'Tea', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0, sod: 8, pot: 92, mg: 7.5, source: 'USDA food list, black tea, plain.' },
+  { id: 'teamilk', name: 'Tea with milk', short: 'Tea + milk', unit: 'pour', base: 250, ml: 250, cal: 17.5, pro: 1.0, sod: 22, pot: 134, mg: 10.8, source: 'USDA food list: 1 cup black tea with 2 tbsp of 2% milk.' },
+  { id: 'milk', name: 'Milk', unit: 'pour', base: 250, ml: 250, cal: 125, pro: 8.3, sod: 118, pot: 350, mg: 27.5, source: 'USDA food list, 2% milk.' },
+  { id: 'juice', name: 'Small fruit juice', short: 'Juice', unit: 'pour', base: 200, ml: 200, cal: 98, pro: 1.4, sod: 4, pot: 356, mg: 20, source: 'USDA food list, orange juice from concentrate, 200 ml.' },
   { id: 'electro', name: 'Electrolyte drink', short: 'Electrolytes', unit: 'sachet', ml: 500, cal: null, pro: null, sod: null, pot: null, source: 'Brands differ a lot. Add the numbers from your box.' },
   { id: 'other', name: 'Other', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0, sod: null, pot: null, ask: true }];
 const BRAND_DRINKS = () => [
-  { id: 'water', name: 'Water', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0, sod: 10, pot: 0, source: 'USDA food list, tap water' },
-  { id: 'coffee', name: 'Coffee', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0.3, sod: 5, pot: 122, source: 'USDA food list, brewed coffee, black' },
-  { id: 'decaf', name: 'Decaf coffee', short: 'Decaf', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0.3, sod: 5, pot: 135, source: 'USDA food list, brewed decaf, black' },
-  { id: 'tea', name: 'Tea', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0, sod: 8, pot: 92, source: 'USDA food list, black tea, plain' },
-  { id: 'liquidiv', name: 'Liquid IV', unit: 'sachet', ml: 500, cal: 50, pro: 0, sod: 560, pot: 370, est: true, source: 'Liquid I.V. Hydration Multiplier, Lemon Lime, US label: 1 stick in 16 oz water. Check your box; flavours differ.' },
-  { id: 'lmnt', name: 'LMNT', unit: 'sachet', ml: 500, cal: 10, pro: 0, sod: 1000, pot: 200, est: true, source: 'LMNT website: 1,000 mg sodium, 200 mg potassium per stick. Calories are an estimate; check your box.' },
+  { id: 'water', name: 'Water', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0, sod: 10, pot: 0, mg: 2.5, source: 'USDA food list, tap water' },
+  { id: 'coffee', name: 'Coffee', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0.3, sod: 5, pot: 122, mg: 7.5, source: 'USDA food list, brewed coffee, black' },
+  { id: 'decaf', name: 'Decaf coffee', short: 'Decaf', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0.3, sod: 5, pot: 135, mg: 12.5, source: 'USDA food list, brewed decaf, black' },
+  { id: 'tea', name: 'Tea', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0, sod: 8, pot: 92, mg: 7.5, source: 'USDA food list, black tea, plain' },
+  { id: 'liquidiv', name: 'Liquid IV', unit: 'sachet', ml: 500, cal: 50, pro: 0, sod: 560, pot: 370, mg: 0, est: true, source: 'Liquid I.V. Hydration Multiplier, Lemon Lime, US label: 1 stick in 16 oz water. No magnesium on the label. Check your box; flavours differ.' },
+  { id: 'lmnt', name: 'LMNT', unit: 'sachet', ml: 500, cal: 10, pro: 0, sod: 1000, pot: 200, mg: 60, est: true, source: 'LMNT website: 1,000 mg sodium, 200 mg potassium and 60 mg magnesium per stick. Calories are an estimate; check your box.' },
   { id: 'organika', name: 'Organika electrolytes', short: 'Organika', unit: 'sachet', ml: 500, cal: 0, pro: 0, sod: 30, pot: 150, est: true, source: 'Organika Electrolytes, Canadian label as listed by Fullscript: 30 mg sodium, 150 mg potassium per 3.5 g sachet or scoop, mixed in 500 ml water. 0 g sugar; calories are an estimate.' },
-  { id: 'juice', name: 'Small fruit juice', short: 'Juice', unit: 'pour', base: 200, ml: 200, cal: 98, pro: 1.4, sod: 4, pot: 356, source: 'USDA food list, orange juice from concentrate, 200 ml' },
+  { id: 'juice', name: 'Small fruit juice', short: 'Juice', unit: 'pour', base: 200, ml: 200, cal: 98, pro: 1.4, sod: 4, pot: 356, mg: 20, source: 'USDA food list, orange juice from concentrate, 200 ml' },
   { id: 'other', name: 'Other', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0, sod: null, pot: null, ask: true }];
 const drinkTypes = () => { if (!S.drinkTypes) { S.drinkTypes = DRINK_TYPES(); S.milkAdded = 1; }
-  if (!S.milkAdded) { S.milkAdded = 1; if (!S.drinkTypes.some(x => x.id === 'coffeemilk')) { const k = S.drinkTypes.findIndex(x => x.id === 'coffee'); S.drinkTypes.splice(k + 1, 0, DRINK_TYPES().find(x => x.id === 'coffeemilk')); } save(); } const o = S.drinkTypes.find(x => x.id === 'organika'); if (o && o.sod == null && o.pot == null) { Object.assign(o, BRAND_DRINKS().find(x => x.id === 'organika')); save(); } return S.drinkTypes; };
+  if (!S.milkAdded) { S.milkAdded = 1; if (!S.drinkTypes.some(x => x.id === 'coffeemilk')) { const k = S.drinkTypes.findIndex(x => x.id === 'coffee'); S.drinkTypes.splice(k + 1, 0, DRINK_TYPES().find(x => x.id === 'coffeemilk')); } save(); } const o = S.drinkTypes.find(x => x.id === 'organika'); if (o && o.sod == null && o.pot == null) { Object.assign(o, BRAND_DRINKS().find(x => x.id === 'organika')); save(); }
+  // r3-58: built-in drink buttons gained magnesium; fill it in where it was never set, then on drinks already logged
+  if (!S.mgDrinks) { S.mgDrinks = 1; const defs = DRINK_TYPES().concat(BRAND_DRINKS()); S.drinkTypes.forEach(t => { const d = defs.find(x => x.id === t.id && x.mg != null); if (d && t.mg == null && t.source !== 'Your own numbers') { t.mg = d.mg; t.source = d.source; } }); S.drinkTypes.forEach(t => fillDrinkMg(t)); save(); }
+  return S.drinkTypes; };
+// a drink logged before its button had a magnesium number gets one now (only where it was unknown; other numbers stay as logged)
+function fillDrinkMg(t) { if (!t || t.mg == null) return 0; let n = 0; (S.drinks || []).forEach(d => { if ((d.type || d.kind) === t.id && d.mg == null && d.ml > 0) { d.mg = drinkNums(t, d).mg; n++; } }); return n; }
 const LEGACY = { water: 'Water', tea: 'Tea', coffee: 'Coffee', electrolyte: 'Electrolyte drink', other: 'Other drink' };
 const drinkName = d => d.name || (drinkTypes().find(x => x.id === (d.type || d.kind)) || {}).name || LEGACY[d.kind] || 'Drink';
 const shortName = t => t.short || t.name;
@@ -792,7 +834,7 @@ const POUR = [['½ cup', 125], ['Small glass or box', 200], ['1 cup', 250], ['1�
 const mlText = ml => ml >= 1000 ? `${fmt1(ml / 1000)} L` : `${fmt(ml)} ml`;
 const drinksOn = date => (S.drinks || []).filter(d => d.date === date).sort((a, b) => a.time < b.time ? 1 : -1);
 // drinks with calories, protein or electrolytes count toward the day alongside food
-const dayTotals = date => totals(entriesOn(date).concat(drinksOn(date).filter(d => d.cal != null).map(d => ({ cal: d.cal || 0, pro: d.pro || 0, fat: d.fat ?? undefined, sod: d.sod ?? undefined, pot: d.pot ?? undefined, mg: d.mg ?? undefined, drink: true }))));
+const dayTotals = date => totals(entriesOn(date).concat(drinksOn(date).filter(d => d.cal != null || d.mg != null || d.sod != null || d.pot != null).map(d => ({ cal: d.cal || 0, pro: d.pro || 0, fat: d.fat ?? undefined, sod: d.sod ?? undefined, pot: d.pot ?? undefined, mg: d.mg ?? undefined, drink: true, other: (d.type || d.kind) === 'other' }))));
 function drinksCard(date) {
   const L = drinksOn(date), ml = L.reduce((a, d) => a + (d.ml || 0), 0), open = !!S.drinksOpen;
   // rehydration drinks (sachets and powders like Liquid IV, LMNT, Organika) are shown apart, as high output leaflets count them separately
@@ -847,7 +889,7 @@ function drinkSheet(typeId, id) {
 }
 // Settings: edit the drink buttons
 function drinkTypesSheet() {
-  const row = t => `<button class="row" data-dt="${esc(t.id)}"><span>${esc(t.name)}${t.hidden ? ' <small style="display:inline">(hidden)</small>' : ''}<small>${t.unit === 'sachet' ? 'per sachet' : 'per ' + (t.base || 250) + ' ml'}: ${t.cal == null ? 'no numbers' : fmt(t.cal) + ' cal' + (t.sod != null ? ' · ' + fmt(t.sod) + ' mg sodium' : '') + (t.pot != null ? ' · ' + fmt(t.pot) + ' mg potassium' : '')}</small></span></button>`;
+  const row = t => `<button class="row" data-dt="${esc(t.id)}"><span>${esc(t.name)}${t.hidden ? ' <small style="display:inline">(hidden)</small>' : ''}<small>${t.unit === 'sachet' ? 'per sachet' : 'per ' + (t.base || 250) + ' ml'}: ${t.cal == null ? 'no numbers' : fmt(t.cal) + ' cal' + (t.sod != null ? ' · ' + fmt(t.sod) + ' mg sodium' : '') + (t.pot != null ? ' · ' + fmt(t.pot) + ' mg potassium' : '') + (trackOn('mg') ? (t.mg != null ? ' · ' + fmt(t.mg) + ' mg magnesium' : ' · magnesium not known') : '')}</small></span></button>`;
   openSheet(`<h2>Your drink buttons</h2><p class="sub">Tap one to change its name or numbers, or to hide it. Changes count from now on; drinks already logged keep their numbers.</p><div class="ls">${drinkTypes().map(row).join('')}</div>
     <button class="go alt" id="dtadd">+ Add a drink button</button><button class="go" id="dtdone">Done</button>`, sh => {
     sh.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => drinkTypeSheet(b.dataset.dt));
@@ -867,7 +909,7 @@ function drinkTypeSheet(id, after) {
     <div class="two"><div><label class="f" for="tk">Potassium (mg)</label><input class="in" id="tk" inputmode="decimal" value="${v(t.pot)}"></div>${trackOn('mg') ? `<div><label class="f" for="tmg">Magnesium (mg)</label><input class="in" id="tmg" inputmode="decimal" value="${v(t.mg)}"></div>` : '<div></div>'}</div>
     ${trackOn('mg') ? '' : '<p class="note" style="margin:4px 0 0">Magnesium shows here once it\'s on in Settings, under What to track.</p>'}
     <label class="sw" style="border:0"><span>Show this button</span><input type="checkbox" id="tsh" ${t.hidden ? '' : 'checked'}></label>
-    <p class="err" id="terr" role="alert"></p><button class="go" id="tok">${after ? 'Save and add one now' : 'Save'}</button><div class="center"><button class="lk" id="tback">${after ? 'Cancel' : 'Back'}</button>${t0 && !DRINK_TYPES().some(x => x.id === t0.id) ? ' <button class="lk red" id="tdel">Delete</button>' : ''}</div>`, sh => {
+    <p class="err" id="terr" role="alert"></p><button class="go" id="tok">${after ? (after.label || 'Save and add one now') : 'Save'}</button><div class="center"><button class="lk" id="tback">${after ? 'Cancel' : 'Back'}</button>${t0 && !DRINK_TYPES().some(x => x.id === t0.id) ? ' <button class="lk red" id="tdel">Delete</button>' : ''}</div>`, sh => {
     $('#tu', sh).onclick = ev => { const b = ev.target.closest('[data-u]'); if (!b) return; t.unit = b.dataset.u; sh.querySelectorAll('[data-u]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#tbn', sh).textContent = t.unit === 'sachet' ? 'Numbers below are for 1 sachet or scoop.' : 'Numbers below are for 250 ml (1 cup). If the label is for a different amount, like a 355 ml can, use the numbers for 250 ml or your best guess.'; };
     const n = sel => { const x = $(sel, sh).value.trim(); return x === '' ? null : num(x); };
     $('#tok', sh).onclick = () => { const name = $('#tn', sh).value.trim(), er = $('#terr', sh); if (!name) { er.textContent = 'Give it a name.'; return; }
@@ -875,7 +917,7 @@ function drinkTypeSheet(id, after) {
       if (n('#tp') == null || !(n('#tp') >= 0)) { er.textContent = 'Add the protein. Use 0 if the label says 0.'; return; }
       Object.assign(t, { name: name.slice(0, 30), cal: n('#tc'), pro: n('#tp'), fat: n('#tf'), sod: n('#ts'), pot: n('#tk'), mg: $('#tmg', sh) ? n('#tmg') : t.mg, hidden: !$('#tsh', sh).checked });
       if (t.unit === 'sachet') t.ml = t.ml || 500; else if (!t0 || t0.unit === 'sachet') { t.base = 250; t.ml = 250; }
-      if (t0) { if (['cal', 'pro', 'fat', 'sod', 'pot', 'mg'].some(k => (t0[k] ?? null) !== (t[k] ?? null))) { t.source = 'Your own numbers'; t.est = false; } Object.assign(t0, t); } else { t.id = uid(); drinkTypes().splice(drinkTypes().length - 1, 0, { source: 'Your own numbers', ...t }); }
+      if (t0) { if (['cal', 'pro', 'fat', 'sod', 'pot', 'mg'].some(k => (t0[k] ?? null) !== (t[k] ?? null))) { t.source = 'Your own numbers'; t.est = false; } Object.assign(t0, t); fillDrinkMg(t0); } else { t.id = uid(); drinkTypes().splice(drinkTypes().length - 1, 0, { source: 'Your own numbers', ...t }); }
       save(); if (after) { render(); after(t0 ? t0.id : t.id); } else drinkTypesSheet(); };
     $('#tback', sh).onclick = () => after ? closeSheet() : drinkTypesSheet();
     const td = $('#tdel', sh); if (td) td.onclick = () => { S.drinkTypes = drinkTypes().filter(x => x.id !== t0.id); save(); drinkTypesSheet(); };
@@ -1168,7 +1210,8 @@ function results() {
     ${full.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Food ideas and takeout</span><small>estimates</small></div>${full.map(row).join('')}` : ''}
     ${LIST ? (lh.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Food list</span><small>USDA</small></div>${lh.map(i => `<button class="row" data-list="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('')}` : '') : `<p class="note">${LISTERR ? 'The food list could not load. Your own foods still work.' : 'Loading the food list...'}</p>`}
     ${close.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">${lh.length ? 'Other ideas' : 'Close matches'}</span><small>pick the nearest one</small></div>${close.slice(0, lh.length ? 2 : 4).map(row).join('')}` : ''}
-    <button class="row" data-a="newFood" data-name="${esc(query.trim())}"><span><b>Add "${esc(query.trim())}" as something new</b><small>From a store, homemade, or a best guess</small></span></button></div>`;
+    <button class="row" data-a="newFood" data-name="${esc(query.trim())}"><span><b>Add "${esc(query.trim())}" as something new</b><small>From a store, homemade, or a best guess</small></span></button>
+    <div class="center"><button class="lk" data-a="clearQ" style="font-size:calc(var(--u)*14)">Clear the search and show my menu</button></div></div>`;
 }
 // food ideas and takeout: every word found is a full match; otherwise the ones sharing the most words are close matches
 const STOP = new Set(['with', 'and', 'the', 'a', 'of', 'in', 'my', 'some', 'on']);
@@ -1783,7 +1826,7 @@ const focusKey = el => { if (!el || el === document.body || !el.closest) return 
 const pinCheck = () => { const pin = $('#pin'), z = $('.z1'); if (pin && z) pin.classList.toggle('on', z.getBoundingClientRect().bottom < 4); };
 addEventListener('scroll', pinCheck, { passive: true });
 function paint(html) { const app = $('#app'), ae = document.activeElement, inApp = ae && app.contains(ae) && ae !== app, k = inApp ? focusKey(ae) : null;
-  app.innerHTML = html; pinCheck(); if (k) { const el = app.querySelector(k); if (el) el.focus({ preventScroll: true }); } }
+  app.innerHTML = html; document.body.classList.toggle('srching', tab === 'today' && !!query.trim()); pinCheck(); if (k) { const el = app.querySelector(k); if (el) el.focus({ preventScroll: true }); } }
 /* ---------- sheets ---------- */
 let sheetOpener = null, sheetBack = null;
 // back: for a step inside another window (an ingredient's amount, a search). Its Close becomes Back, and closing it any way returns there
@@ -1856,7 +1899,7 @@ function amountPicker(f, mult, portionName) {
   const one = ps.length === 1, moreOpen = known && (fp.qi < 0 || QMORE.includes(fp.qi));
   const qb = i => `<button class="chip" data-q="${i}" aria-pressed="${known && fp.qi === i}" style="min-width:52px;text-align:center">${QTY[i][0]}</button>`;
   return `<div class="sum big" id="sum" role="status"></div>
-    ${one ? '' : `<label class="f">Size</label><div class="chips" id="pc">${ps.map((p, i) => `<button class="chip" data-p="${i}" aria-pressed="${known ? i === pi : i === 0}">${esc(p.name)}<span>${fmt(f.cal * p.mult)} cal · ${fmt1(f.pro * p.mult)} g</span></button>`).join('')}</div>`}
+    ${one ? '' : `<label class="f">Size</label><div class="chips" id="pc">${ps.map((p, i) => { const pic = picHint(f, p); return `<button class="chip" data-p="${i}" aria-pressed="${known ? i === pi : i === 0}">${esc(p.name)}${pic ? `<small class="pic">${esc(pic)}</small>` : ''}<span>${fmt(f.cal * p.mult)} cal · ${fmt1(f.pro * p.mult)} g</span></button>`; }).join('')}</div>`}
     <label class="f">How much</label><div class="chips" id="qc">${QMAIN.map(qb).join('')}<button class="chip add" id="qmore" aria-expanded="${moreOpen}" ${moreOpen ? 'hidden' : ''}>More amounts</button>
     <span id="qmr" style="display:${moreOpen ? 'contents' : 'none'}">${QMORE.map(qb).join('')}<button class="chip" data-q="other" aria-pressed="${known && fp.qi < 0}">Type a number</button></span></div>
     <div id="otherBox" ${known && fp.qi < 0 ? '' : 'hidden'}><div class="two"><div><label class="f" for="om">How many</label><input class="in" id="om" inputmode="decimal" placeholder="e.g. 0.3" value="${known && fp.qi < 0 ? +fp.q.toFixed(2) : ''}"></div>${f.g ? `<div><label class="f" for="og">Or grams</label><input class="in" id="og" inputmode="decimal"></div>` : ''}</div></div>`;
@@ -1866,9 +1909,10 @@ function bindAmount(sh, f, state, onChange) {
   const fp0 = findPick(ps, state.mult, state.portion);
   let pi = fp0 ? fp0.pi : 0, qty = fp0 ? fp0.q : 1;
   const label = (q, few) => few ? `a few bites of ${ps[pi].name}` : q === 1 ? ps[pi].name : `${multWords(q)} × ${ps[pi].name}`;
-  const show = () => { $('#sum', sh).innerHTML = `<b>${fmt(f.cal * state.mult)} cal · ${fmt1(f.pro * state.mult)} g protein</b>${f.est || state.est ? ' <em class="e">estimate</em>' : ''}<span>${esc(state.portion)}${f.g && !/\d g$/.test(state.portion) ? ` (about ${fmt(f.g * state.mult)} g)` : ''}</span>`; onChange && onChange(); };
+  const show = () => { const pn = ps[pi].name, n0 = fracNum(pn), pic = state.est && !ps[pi].est ? '' : picHint(f, { name: qty === 1 ? pn : n0 != null ? n0 * qty + pn.replace(/^[\d½⅓¼¾⅔⅛.]+/, '') : '' }), rnd = /round/.test(ps[pi].name);
+    $('#sum', sh).innerHTML = `<b>${fmt(f.cal * state.mult)} cal · ${fmt1(f.pro * state.mult)} g protein</b>${f.est || state.est ? ' <em class="e">estimate</em>' : ''}<span>${esc(state.portion)}${f.g && !/\d g$/.test(state.portion) ? ` (about ${fmt(f.g * state.mult)} g)` : ''}</span>${pic ? `<small class="pic">Picture it: about ${esc(pic)}. A rough guide, not a measurement.</small>` : rnd ? '<small class="pic">Guessed for a round of about 225 g. Check the weight on the box: a smaller round means a smaller slice.</small>' : ''}`; onChange && onChange(); };
   const qm = $('#qmore', sh); if (qm) qm.onclick = () => { qm.hidden = true; $('#qmr', sh).style.display = 'contents'; const b = sh.querySelector('#qmr [data-q]'); b && b.focus(); };
-  const set = (q, few) => { qty = q; state.mult = ps[pi].mult * q; state.portion = label(q, few); state.est = !!few; show(); };
+  const set = (q, few) => { qty = q; state.mult = ps[pi].mult * q; state.portion = label(q, few); state.est = !!few || !!ps[pi].est; show(); };
   sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { sh.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); pi = +b.dataset.p; set(qty, state.est); });
   sh.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
     if (b.getAttribute('aria-pressed') === 'true' && b.dataset.q !== '4') {
@@ -2315,7 +2359,7 @@ function foodSheet(id, presetName, presetGroup) {
       if (isNew) { const nf = { id: uid(), ...x, once: st.once }; S.foods.push(nf); return nf; }
       Object.assign(f, x); ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (x[k] === undefined) delete f[k]; }); return f;
     };
-    $('#save', sh).onclick = () => { const x = collect(); if (!x) return; const nf = commit(x); save(); query = ''; closeSheet(); render(); toast(isNew ? `Saved ${nf.name}` : 'Saved'); };
+    $('#save', sh).onclick = () => { const x = collect(); if (!x) return; const nf = commit(x); fillFoodMg(nf); save(); query = ''; closeSheet(); render(); toast(isNew ? `Saved ${nf.name}` : 'Saved'); };
     const sl = $('#saveLog', sh);
     if (sl) sl.onclick = () => { const x = collect(); if (!x) return; const nf = commit(x); S.log.push(makeEntry(nf, 1, nf.usual, day, day === todayStr() ? nowTime() : '12:00')); save(); query = ''; closeSheet(); render(); toast(`Added ${nf.name}`); };
     const rm = $('#rm', sh);
@@ -2551,6 +2595,7 @@ app.addEventListener('click', e => {
   const a = e.target.closest('[data-a]'); if (!a) return;
   const act = a.dataset.a;
   if (act === 'prev') { day = addDays(day, -1); render(); }
+  else if (act === 'clearQ') { query = ''; render(); const q = $('#q'); if (q) q.scrollIntoView({ block: 'center' }); }
   else if (act === 'addToday') { const q = $('#q'); if (q) { q.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => q.focus({ preventScroll: true }), 250); } }
   else if (act === 'dayPage') { tab = 'week'; weekEnd = day; viewDay = day; render(); window.scrollTo(0, 0); }
   else if (act === 'wkPrev') { weekEnd = addDays(weekEnd, -7); render(); }
@@ -2618,7 +2663,7 @@ app.addEventListener('focusin', e => { if (e.target.id === 'q') loadList(); });
 app.addEventListener('keydown', e => { const b = e.target.closest && e.target.closest('[data-src][role=button]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sourcesSheet(b.dataset.src, day); } });
 app.addEventListener('input', e => {
   if (e.target.id !== 'q') return;
-  query = e.target.value; $('#results').innerHTML = results();
+  query = e.target.value; $('#results').innerHTML = results(); document.body.classList.toggle('srching', !!query.trim());
 });
 // a new day starts while the app is open
 document.addEventListener('visibilitychange', () => { if (!document.hidden && day < todayStr() && !$('#layer').innerHTML) { day = todayStr(); render(); } });

@@ -181,6 +181,10 @@ label.f{display:block;font-size:calc(var(--u)*13);color:var(--mut);margin:12px 2
 .z2{background:color-mix(in srgb,var(--pro) var(--zt2,8%),var(--bg))}
 .z3{background:color-mix(in srgb,var(--bon) var(--zt3,14%),var(--bg))}
 .z4{background:color-mix(in srgb,var(--ink) var(--zt4,5%),var(--bg))}
+.fdl{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;width:100%;border-top:1px solid var(--line);margin-top:10px;padding:10px 0 0;min-height:40px;font-weight:600;font-size:calc(var(--u)*14);text-align:left}.fdl small{font-weight:400;color:var(--mut);font-size:calc(var(--u)*12.5)}
+/* while searching, the menu sections step aside so the results are what you see */
+.srching .z2>.often,.srching .z2>.gh,.srching .z2>.grp,.srching .z2>.mn,.srching .z4{display:none}
+.chip .pic{display:block;font-size:calc(var(--u)*12);color:var(--mut);font-weight:400;margin-top:1px}.sum .pic{display:block;font-size:calc(var(--u)*13);color:var(--mut);margin-top:4px;font-weight:400}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--zt1:13%;--zt2:13%;--zt3:12%;--zt4:7%}}
 :root[data-theme=dark]{--zt1:13%;--zt2:13%;--zt3:12%;--zt4:7%}
 .zone .bst{margin:0}
