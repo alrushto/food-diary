@@ -75,6 +75,11 @@ const portionsOf = f => { const ps = [{ name: f.usual || 'usual amount', mult: 1
   // soft cheeses sold as a round (brie, camembert): slices of the round are easier to picture than ounces
   if (f.g > 0 && /\b(camembert|brie)\b/i.test(f.srcName || f.name) && !ps.some(p => /round/.test(p.name))) ps.splice(1, 0, ...ROUND.map(([n, g]) => ({ name: n, mult: g / f.g, est: true })));
   return ps; };
+// piece counts: when an amount names a number of pieces ("8 crackers", "1 serving, 3 cookies"), you can count them out instead ("6 crackers"), no maths
+const PIECE = /\b(\d+)\s+(crackers?|saltines?|cookies?|biscuits?|slices?|pieces?|chips|pretzels?|wafers?|nuggets?|meatballs?|pancakes?|waffles?|balls?|bites?|squares?|sticks?|strips?|wings?|dumplings?|perogies|pierogi|rolls?|bars?|crisps?|rings?|tots?|fingers?|shrimp|olives?|dates?|apricots?|prunes?|candies|gummies|chunks?|triangles?|cups?(?= of yogurt| yogurt))\b/i;
+const pieceOf = f => { for (const p of portionsOf(f)) { const m = String(p.name).match(PIECE); if (m && +m[1] >= 2 && p.mult > 0) { const w = m[2].toLowerCase();
+    return { per: p.mult / +m[1], one: w.replace(/ies$/, 'ie').replace(/(?<!s)s$/, '').replace(/^shrimp$/, 'shrimp'), many: w.endsWith('s') || w === 'shrimp' ? w : w + 's' }; } } return null; };
+const PCOUNT = [1, 2, 3, 4, 5, 6, 8, 10, 12];
 // a round of brie or camembert in Canadian stores is usually 125 to 250 g; these slices assume about 225 g, so they are estimates
 const ROUND = [['⅛ of a round (a thin wedge)', 28], ['¼ of a round (a wedge)', 56], ['Half a round', 113], ['A whole round', 225]];
 // amounts you can picture, next to ounces, cups and spoons. Comparisons from MedlinePlus "Portion size", except cheese, where the app has used "the size of your thumb" for 1 oz since 2026-12-07
@@ -264,7 +269,7 @@ const firstUsed = () => [...S.log, ...(S.drinks || []), ...(S.outputs || [])].re
 function patDays(n) {
   const f0 = firstUsed(); const out = []; for (let i = n - 1; i >= 0; i--) { const d = addDays(todayStr(), -i); if (dayMarkOf(d) || d < f0) continue;
     const os = (S.outputs || []).filter(o => o.date === d && o.score), L = entriesOn(d), t = dayTotals(d), ml = drinksOn(d).reduce((s, x) => s + (x.ml || 0), 0);
-    out.push({ d, n: os.length, avg: os.length ? os.reduce((s, o) => s + o.score, 0) / os.length : null, food: L.length, cal: t.cal, pro: t.pro, tg: targetFor(d), ml }); }
+    const om = outMl(d); out.push({ d, n: os.length, avg: os.length ? os.reduce((s, o) => s + o.score, 0) / os.length : null, food: L.length, cal: t.cal, pro: t.pro, tg: targetFor(d), ml, oml: om.n ? om.ml : 0, omlAll: om.n && om.n === om.all }); }
   return out; }
 function patChart(days) {
   const pts = days.filter(x => x.avg != null); if (pts.length < 2) return '';
@@ -323,6 +328,13 @@ function patTips(rows, ranked, near, days) {
   const thinRow = rows.filter(x => listHit(LOOSEN, x.name)).sort((p, q) => p.avg - q.avg)[0];
   if (thinRow && thinRow.avg < (S.outputs || []).reduce((s, o) => s + o.score, 0) / Math.max(1, (S.outputs || []).length)) { const l = listHit(LOOSEN, thinRow.name); tips.push({ k: 'loose-' + thinRow.key, t: `Hmm: output after ${thinRow.name.toLowerCase()} tends to be thinner for you (averaging ${fmt1(thinRow.avg)}).`, s: `UCLH lists ${l} among things that may loosen output.`, src: UCLH, sn: 'UCLH, dietary advice for patients with an ileostomy' }); }
   if (near && near.b - near.a >= 1) tips.push({ k: 'drinks-near', t: `Interesting: on days you had a drink within 30 minutes of a meal, output averaged ${fmt1(near.a)}, compared with ${fmt1(near.b)} on other days.`, s: 'A Southlake leaflet suggests waiting 30 minutes before and after meals to drink.', src: SOUTHLAKE, sn: 'Southlake Regional Health Centre, managing a high output ostomy' });
+  // measured output (only days where every emptying had an amount): this week against last, and next to drinks
+  if (trackOn('output')) { const M = days.filter(x => x.omlAll && x.d !== todayStr()), avgOf = L => L.reduce((a, x) => a + x.oml, 0) / L.length;
+    const wA = M.filter(x => x.d >= addDays(todayStr(), -7)), wB = M.filter(x => x.d < addDays(todayStr(), -7) && x.d >= addDays(todayStr(), -14));
+    if (wA.length >= 3 && wB.length >= 3 && Math.abs(avgOf(wA) - avgOf(wB)) >= 250) { const up = avgOf(wA) > avgOf(wB);
+      tips.push({ k: 'oml-wk-' + (up ? 'up' : 'down') + '-' + wA[0].d, t: `Hmm: your measured output is ${up ? 'up' : 'down'} this week, about ${mlText(avgOf(wA))} a day, ${up ? 'from' : 'down from'} ${mlText(avgOf(wB))} the week before.`, s: `From ${wA.length + wB.length} days where you measured every emptying.` }); }
+    const MD = M.filter(x => x.ml);
+    if (MD.length >= 3) tips.push({ k: 'oml-dk-' + MD.length, t: `On the ${MD.length} days you measured every emptying, output was about ${mlText(avgOf(MD))} a day and your drinks were about ${mlText(MD.reduce((a, x) => a + x.ml, 0) / MD.length)}.`, s: 'Drinks count what you logged under Drinks. Food has water in it too, so this is a rough side-by-side.' }); }
   tips.push(...foodTips(days));
   const show = tips.filter(x => !hid[x.k]).slice(0, 4);
   let h = `<div class="mh" style="margin-top:2px"><span role="heading" aria-level="2">Worth noticing</span><small>little things from your own diary</small></div>`;
@@ -375,9 +387,12 @@ function renderPatterns() {
     : now - before >= 1 ? `Thicker this week than last week (average ${fmt1(now)}, up from ${fmt1(before)}).`
     : before - now >= 1 ? `A bit thinner this week (average ${fmt1(now)}, down from ${fmt1(before)}).` : `About the same as last week (average ${fmt1(now)}).`;
   const perDay = od.length ? od.reduce((s, x) => s + x.n, 0) / od.length : 0;
+  // measured output only counts days where every emptying had an amount, so a half-measured day doesn't look low
+  const omd = days.filter(x => x.omlAll && x.d !== todayStr()), omp = days.filter(x => x.oml && !x.omlAll && x.d !== todayStr()).length;
   if (outOn) h += `<section class="card"><b>How it's going</b><p style="margin:6px 0 0">${esc(say)}</p>${patChart(days)}
     ${od.length ? `<p class="note" style="margin:8px 0 0">About ${fmt1(perDay)} emptyings a day, on the ${od.length} ${od.length === 1 ? 'day' : 'days'} you logged output.</p>` : ''}
-    ${od.length ? `<details class="more"><summary>See the numbers</summary><table class="ptab"><thead><tr><th>Day</th><th>Consistency</th><th>Emptyings</th></tr></thead><tbody>${od.slice().reverse().map(x => `<tr><td>${esc(shortDate(x.d))}</td><td>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)})</td><td>${x.n}</td></tr>`).join('')}</tbody></table></details>` : ''}</section>`;
+    ${omd.length ? `<p class="note" style="margin:4px 0 0">Measured output: about ${mlText(omd.reduce((a, x) => a + x.oml, 0) / omd.length)} a day, on the ${omd.length} ${omd.length === 1 ? 'day' : 'days'} you measured every time${omp ? ` (${omp} other ${omp === 1 ? 'day was' : 'days were'} only partly measured, so ${omp === 1 ? "it's" : "they're"} left out)` : ''}.</p>` : ''}
+    ${od.length ? `<details class="more"><summary>See the numbers</summary><table class="ptab"><thead><tr><th>Day</th><th>Consistency</th><th>Emptyings</th>${od.some(x => x.oml) ? '<th>Measured</th>' : ''}</tr></thead><tbody>${od.slice().reverse().map(x => `<tr><td>${esc(shortDate(x.d))}</td><td>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)})</td><td>${x.n}</td>${od.some(y => y.oml) ? `<td>${x.oml ? mlText(x.oml) + (x.omlAll ? '' : ' (part)') : ''}</td>` : ''}</tr>`).join('')}</tbody></table></details>` : ''}</section>`;
   // 2. better and harder days
   const drow = x => `<button class="row" data-a="patDay" data-d="${x.d}"><span><b>${esc(x.d === todayStr() ? 'Today' : parseD(x.d).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' }))}</b><small>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)}) · ${x.n} emptyings${x.food ? ` · ${fmt(x.cal)} cal, ${fmt1(x.pro)} g protein` : ''}${x.ml ? ` · ${mlText(x.ml)} drinks` : ''}</small></span><span class="n">›</span></button>`;
   if (outOn) h += `<div class="mh"><span role="heading" aria-level="2">Better days and harder days</span><small>tap one to see what you had</small></div>`;
@@ -388,7 +403,8 @@ function renderPatterns() {
   // 3. counts, never streaks
   const fd = days.filter(x => x.food && x.d !== todayStr()), wt = fd.filter(x => x.tg), dk = days.filter(x => x.ml && x.d !== todayStr());
   const cnt = [wt.length ? `Protein target reached on ${wt.filter(x => reached(x.pro, x.tg.pro)).length} of ${wt.length} days.` : '', wt.length ? `Calorie target reached on ${wt.filter(x => reached(x.cal, x.tg.cal)).length} of ${wt.length} days.` : '',
-    outOn && days.some(x => x.d !== todayStr()) ? `Output logged on ${od.filter(x => x.d !== todayStr()).length} of ${days.filter(x => x.d !== todayStr()).length} days.` : '', dk.length ? `Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.` : ''].filter(Boolean);
+    outOn && days.some(x => x.d !== todayStr()) ? `Output logged on ${od.filter(x => x.d !== todayStr()).length} of ${days.filter(x => x.d !== todayStr()).length} days.` : '', dk.length ? `Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.` : '',
+    outOn && omd.length ? `Measured output: about ${mlText(omd.reduce((s, x) => s + x.oml, 0) / omd.length)} a day, on ${omd.length} fully measured ${omd.length === 1 ? 'day' : 'days'}.` : ''].filter(Boolean);
   h += `<div class="mh" role="heading" aria-level="2">The last ${span === 90 ? '3 months' : span / 7 + ' weeks'}</div><section class="card"><ul class="pcnt">${cnt.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.</p></section>`;
   h += pf.h;
   paint(h + tabBar());
@@ -469,6 +485,7 @@ function summaryData(n) {
   return { from: all[0], to: all[n - 1], days: T.length, of: n, cal: avg(x => x.t.cal), pro: avg(x => x.t.pro), ml: dk.length ? dk.reduce((a, x) => a + x.ml, 0) / dk.length : 0, mlDays: dk.length,
     calHit: wt.filter(x => reached(x.t.cal, x.tg.cal)).length, proHit: wt.filter(x => reached(x.t.pro, x.tg.pro)).length, wtN: wt.length, mg: trackOn('mg') && T.some(x => x.t.mgN) ? avg(x => x.t.mg) : null,
     weight: trackOn('weight') ? weightTrend(n + 1) : null, lastW: trackOn('weight') ? weightsSorted().pop() : null,
+    oml: (() => { const M = all.filter(d => !dayMarkOf(d)).map(outMl).filter(m => m.n && m.n === m.all); return trackOn('output') && M.length ? { ml: M.reduce((a, m) => a + m.ml, 0) / M.length, days: M.length } : null; })(),
     out: trackOn('output') && od.length ? { days: od.length, avg: od.flat().reduce((a, o) => a + o.score, 0) / od.flat().length, perDay: od.flat().length / od.length } : null };
 }
 function renderSummary() {
@@ -481,7 +498,8 @@ function renderSummary() {
     ...(s.mlDays ? [['Drinks', `about ${mlText(s.ml)} a day`]] : []),
     ...(s.mg != null && s.days ? [['Magnesium', `at least ${fmt(s.mg)} mg a day (only foods with a number)`]] : []),
     ...(s.lastW ? [['Weight', `${wShow(s.lastW.kg)} on ${shortDate(s.lastW.date)}${s.weight ? '. ' + trendWords(s.weight) : ''}`]] : []),
-    ...(s.out ? [['Output', `${consOf(Math.round(s.out.avg))} on average (${fmt1(s.out.avg)} of 10), about ${fmt1(s.out.perDay)} emptyings a day, ${s.out.days} days logged`]] : [])];
+    ...(s.out ? [['Output', `${consOf(Math.round(s.out.avg))} on average (${fmt1(s.out.avg)} of 10), about ${fmt1(s.out.perDay)} emptyings a day, ${s.out.days} days logged`]] : []),
+    ...(s.oml ? [['Output measured', `about ${mlText(s.oml.ml)} a day, on ${s.oml.days} fully measured ${s.oml.days === 1 ? 'day' : 'days'}`]] : [])];
   const text = `My last 2 weeks: ${shortDate(s.from)} to ${shortDate(s.to)}\n` + lines.map(([a, b]) => `${a}: ${b}`).join('\n') + (notes.length ? '\nWorth noticing:\n' + notes.map(x => '- ' + x.t).join('\n') : '') + '\nFrom my food diary app. Estimates are approximate.';
   let h = `<header class="top"><button class="ic" data-a="sumBack" aria-label="Back to Patterns">${icon.back}</button><h1>My last 2 weeks<span class="d">${esc(shortDate(s.from))} to ${esc(shortDate(s.to))}</span></h1></header>
     <section class="card sumc"><dl>${lines.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section>
@@ -759,7 +777,7 @@ function renderWeek() {
   h += days.map(d => { const L = entriesOn(d), t = dayTotals(d), tg = targetFor(d), oc = (S.outputs || []).filter(o => o.date === d).length, nt = (S.dayNotes || {})[d], dml = drinksOn(d).reduce((a, x) => a + x.ml, 0);
     return `<button class="row wkd" data-dayp="${d}"><span class="wl"><b>${esc(d === todayStr() ? 'Today' : parseD(d).toLocaleDateString('en-CA', { weekday: 'long' }))}</b><small>${esc(parseD(d).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}</small></span>
       <span class="wb">${L.length ? `${tg ? miniBar(t.cal, tg.cal, 'var(--cal)') + miniBar(t.pro, tg.pro, 'var(--pro)') : ''}<small>${fmt(t.cal)} cal · ${fmt1(t.pro)} g protein</small>` : `<small>${d === todayStr() ? 'Nothing logged yet' : 'Not tracked'}</small>`}${dayMarkOf(d) && L.length ? `<small>${dayMarkOf(d) === 'odd' ? 'Unusual day' : 'Marked not tracked'}, left out of counts</small>` : ''}
-      ${oc || nt || dml ? `<small>${[dml ? `${mlText(dml)} drinks` : '', oc ? `${oc} output ${oc === 1 ? 'entry' : 'entries'}` : '', nt ? 'has a note' : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></button>`; }).join('');
+      ${oc || nt || dml ? `<small>${[dml ? `${mlText(dml)} drinks` : '', oc ? `${oc} output ${oc === 1 ? 'entry' : 'entries'}${outMl(d).n ? `, ${mlText(outMl(d).ml)}` : ''}` : '', nt ? 'has a note' : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></button>`; }).join('');
   h += `</div>`;
   paint(h + tabBar());
 }
@@ -787,7 +805,7 @@ function renderDay() {
     if (D.show.moreNumbers && L.length && t.hasMore) h += moreHtml;
     if (trackOn('drinks') || dks.length) { h += `<div class="mh"><span role="heading" aria-level="2">Drinks</span><small>${dks.length ? mlText(dks.reduce((a, x) => a + x.ml, 0)) + ' · tap one to change it' : ''}</small></div>`;
       h += dks.length ? `<div class="ls">${dks.map(x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No drinks logged on this day.</p></div>`; }
-    if (trackOn('output') || outs.length) { h += `<div class="mh"><span role="heading" aria-level="2">Output</span><small>${outs.length ? 'tap one to change it' : ''}</small></div>`;
+    if (trackOn('output') || outs.length) { h += `<div class="mh"><span role="heading" aria-level="2">Output</span><small>${outs.length ? (outMl(d).n ? outMlText(outMl(d)) + ' · ' : '') + 'tap one to change it' : ''}</small></div>`;
     h += outs.length ? `<div class="ls">${outs.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}<small>${outBits(o)}${o.note ? ' · ' + esc(o.note) : ''}</small></span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No output entries on this day.</p></div>`; }
   }
   h += `<div class="mh"><span role="heading" aria-level="2">Count this day?</span><small>for your week and patterns</small></div><div class="chips" style="margin-bottom:6px">${MARKS.map(([k, w]) => `<button class="chip" data-a="dayMark" data-m="${k}" aria-pressed="${(dayMarkOf(d) || '') === k}">${w}</button>`).join('')}</div><p class="note" style="margin:0 0 4px">A day left out stays in your diary. It just doesn't count toward averages or patterns, because a missed or unusual day doesn't mean you didn't eat.</p>`;
@@ -1134,6 +1152,9 @@ const FULL = ['¼ full', '½ full', '¾ full', 'Full'], FEEL = ['Good', 'Okay', 
 const CONS = [['Watery', 2], ['Loose, like apple sauce', 4], ['Thick, like toothpaste', 7], ['Formed', 9]];
 const consOf = s => !s ? '' : s <= 2 ? 'Watery' : s <= 5 ? 'Loose, like apple sauce' : s <= 8 ? 'Thick, like toothpaste' : 'Formed';
 const WHY = ['It was full or needed to', 'Just convenient'];
+// the day's measured output: total mL from the emptyings that have an amount, and how many of the day's emptyings that covers
+const outMl = d => { const L = (S.outputs || []).filter(o => o.date === d), M = L.filter(o => o.ml > 0); return { ml: M.reduce((a, o) => a + o.ml, 0), n: M.length, all: L.length }; };
+const outMlText = m => !m.n ? '' : `${mlText(m.ml)} measured${m.n < m.all ? ` (${m.n} of ${m.all} times)` : ''}`;
 const outBits = o => [o.why, o.full, o.ml ? o.ml + ' mL' : '', o.feel].filter(Boolean).map(esc).join(' · ');
 function outputForm(o, p = '') {
   return `<label class="f">Consistency (required)</label>
@@ -1172,7 +1193,7 @@ function renderOutput() {
     <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 0">Tap the consistency and it's saved. To change the time or add details, do that first, or tap "Add details" after.</p>${outputForm(draftOut)}<button class="go alt" id="osave">Save with the 1 to 10 score</button></section>`;
   h += `<div class="mh"><span role="heading" aria-level="2">Logged</span><small>tap one to change or remove it</small></div>`;
   h += days.length ? days.map(d => { const L = S.outputs.filter(o => o.date === d).sort((a, b) => a.time < b.time ? 1 : -1);
-    return `<div class="mh" style="margin-top:10px;font-size:calc(var(--u)*13.5);color:var(--mut)"><span role="heading" aria-level="2">${esc(d === todayStr() ? 'Today' : shortDate(d))}</span><small>${L.length} ${L.length === 1 ? 'time' : 'times'}</small></div><div class="ls">${L.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}${outBits(o) || o.note ? `<small>${[outBits(o), esc(o.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="score" aria-label="${o.score} on the 1 to 10 scale">${o.score}<small>/10</small></span></button>`).join('')}</div>`; }).join('')
+    return `<div class="mh" style="margin-top:10px;font-size:calc(var(--u)*13.5);color:var(--mut)"><span role="heading" aria-level="2">${esc(d === todayStr() ? 'Today' : shortDate(d))}</span><small>${L.length} ${L.length === 1 ? 'time' : 'times'}${outMl(d).n ? ` · <b class="omt">${outMlText(outMl(d))}</b>` : ''}</small></div><div class="ls">${L.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}${outBits(o) || o.note ? `<small>${[outBits(o), esc(o.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="score" aria-label="${o.score} on the 1 to 10 scale">${o.score}<small>/10</small></span></button>`).join('')}</div>`; }).join('')
     : `<div class="ls"><p class="empty">Nothing logged yet.</p></div>`;
   h += `<section class="card" style="margin-top:16px"><b>Look for patterns</b><p class="note" style="margin:6px 0 8px">The ${PAT_NAME} tab works this out on your phone: how output is changing, your better and harder days, and foods worth a look.</p><button class="go alt" data-tab="patterns">Open ${PAT_NAME}</button></section><div class="center"><button class="lk" data-a="outputOff" style="color:var(--mut);font-size:calc(var(--u)*14)">Stop tracking output</button></div>`;
   paint(h + tabBar());
@@ -1904,9 +1925,11 @@ const QMAIN = [2, 4, 5, 6], QMORE = [0, 1, 3];
 function amountPicker(f, mult, portionName) {
   const ps = portionsOf(f), fp = findPick(ps, mult, portionName), pi = fp ? fp.pi : -1, known = pi >= 0;
   const one = ps.length === 1, moreOpen = known && (fp.qi < 0 || QMORE.includes(fp.qi));
+  const pc = pieceOf(f), pm = pc && String(portionName || '').match(/^(\d+(?:\.\d+)?) (.+)$/), pcN = pm && (pm[2] === pc.many || pm[2] === pc.one) ? +pm[1] : null, pcPick = pcN == null ? null : PCOUNT.includes(pcN) ? pcN : 'x';
   const qb = i => `<button class="chip" data-q="${i}" aria-pressed="${known && fp.qi === i}" style="min-width:52px;text-align:center">${QTY[i][0]}</button>`;
   return `<div class="sum big" id="sum" role="status"></div>
     ${one ? '' : `<label class="f">Size</label><div class="chips" id="pc">${ps.map((p, i) => { const pic = picHint(f, p); return `<button class="chip" data-p="${i}" aria-pressed="${known ? i === pi : i === 0}">${esc(p.name)}${pic ? `<small class="pic">${esc(pic)}</small>` : ''}<span>${fmt(f.cal * p.mult)} cal · ${fmt1(f.pro * p.mult)} g</span></button>`; }).join('')}</div>`}
+    ${pc ? `<label class="f">Or count the ${esc(pc.many)}</label><div class="chips" id="pcc">${PCOUNT.map(n => `<button class="chip" data-pn="${n}" aria-pressed="${pcPick === n}" style="min-width:44px;text-align:center">${n}</button>`).join('')}<button class="chip" data-pn="x" aria-pressed="${pcPick === 'x'}">Other</button></div><div id="pcx" ${pcPick === 'x' ? '' : 'hidden'}><label class="f" for="pcn">How many ${esc(pc.many)}</label><input class="in" id="pcn" inputmode="decimal" style="max-width:140px" value="${pcPick === 'x' ? pcN : ''}"></div>` : ''}
     <label class="f">How much</label><div class="chips" id="qc">${QMAIN.map(qb).join('')}<button class="chip add" id="qmore" aria-expanded="${moreOpen}" ${moreOpen ? 'hidden' : ''}>More amounts</button>
     <span id="qmr" style="display:${moreOpen ? 'contents' : 'none'}">${QMORE.map(qb).join('')}<button class="chip" data-q="other" aria-pressed="${known && fp.qi < 0}">Type a number</button></span></div>
     <div id="otherBox" ${known && fp.qi < 0 ? '' : 'hidden'}><div class="two"><div><label class="f" for="om">How many</label><input class="in" id="om" inputmode="decimal" placeholder="e.g. 0.3" value="${known && fp.qi < 0 ? +fp.q.toFixed(2) : ''}"></div>${f.g ? `<div><label class="f" for="og">Or grams</label><input class="in" id="og" inputmode="decimal"></div>` : ''}</div></div>`;
@@ -1916,10 +1939,10 @@ function bindAmount(sh, f, state, onChange) {
   const fp0 = findPick(ps, state.mult, state.portion);
   let pi = fp0 ? fp0.pi : 0, qty = fp0 ? fp0.q : 1;
   const label = (q, few) => few ? `a few bites of ${ps[pi].name}` : q === 1 ? ps[pi].name : `${multWords(q)} × ${ps[pi].name}`;
-  const show = () => { const pn = ps[pi].name, n0 = fracNum(pn), pic = state.est && !ps[pi].est ? '' : picHint(f, { name: qty === 1 ? pn : n0 != null ? n0 * qty + pn.replace(/^[\d½⅓¼¾⅔⅛.]+/, '') : '' }), rnd = /round/.test(ps[pi].name);
+  const show = () => { const pn = ps[pi].name, n0 = fracNum(pn), pic = state.cnt || (state.est && !ps[pi].est) ? '' : picHint(f, { name: qty === 1 ? pn : n0 != null ? n0 * qty + pn.replace(/^[\d½⅓¼¾⅔⅛.]+/, '') : '' }), rnd = /round/.test(ps[pi].name);
     $('#sum', sh).innerHTML = `<b>${fmt(f.cal * state.mult)} cal · ${fmt1(f.pro * state.mult)} g protein</b>${f.est || state.est ? ' <em class="e">estimate</em>' : ''}<span>${esc(state.portion)}${f.g && !/\d g$/.test(state.portion) ? ` (about ${fmt(f.g * state.mult)} g)` : ''}</span>${pic ? `<small class="pic">Picture it: about ${esc(pic)}. A rough guide, not a measurement.</small>` : rnd ? '<small class="pic">Guessed for a round of about 225 g. Check the weight on the box: a smaller round means a smaller slice.</small>' : ''}`; onChange && onChange(); };
   const qm = $('#qmore', sh); if (qm) qm.onclick = () => { qm.hidden = true; $('#qmr', sh).style.display = 'contents'; const b = sh.querySelector('#qmr [data-q]'); b && b.focus(); };
-  const set = (q, few) => { qty = q; state.mult = ps[pi].mult * q; state.portion = label(q, few); state.est = !!few || !!ps[pi].est; show(); };
+  const set = (q, few) => { state.cnt = false; qty = q; state.mult = ps[pi].mult * q; state.portion = label(q, few); state.est = !!few || !!ps[pi].est; show(); };
   sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { sh.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); pi = +b.dataset.p; set(qty, state.est); });
   sh.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
     if (b.getAttribute('aria-pressed') === 'true' && b.dataset.q !== '4') {
@@ -1932,6 +1955,15 @@ function bindAmount(sh, f, state, onChange) {
     $('#otherBox', sh).hidden = true; const q = QTY[+b.dataset.q]; set(q[1], !!q[2]);
   });
   $('#om', sh).oninput = e => { const m = num(e.target.value); if (m > 0) set(m, false); };
+  // counting pieces sets the amount directly; picking a size or how much clears the count, and the other way round
+  const pc = pieceOf(f), pcc = $('#pcc', sh);
+  const setCount = n => { qty = 1; state.mult = pc.per * n; state.portion = `${fmt1(n)} ${n === 1 ? pc.one : pc.many}`; state.est = false; state.cnt = true; sh.querySelectorAll('[data-q]').forEach(x => x.setAttribute('aria-pressed', 'false')); show(); };
+  if (pcc) { pcc.onclick = ev => { const b = ev.target.closest('[data-pn]'); if (!b) return; pcc.querySelectorAll('[data-pn]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      if (b.dataset.pn === 'x') { $('#pcx', sh).hidden = false; $('#pcn', sh).focus(); return; } $('#pcx', sh).hidden = true; setCount(+b.dataset.pn); };
+    $('#pcn', sh).oninput = e => { const n = num(e.target.value); if (n > 0) setCount(n); };
+    const clearCount = () => { pcc.querySelectorAll('[data-pn]').forEach(x => x.setAttribute('aria-pressed', 'false')); $('#pcx', sh).hidden = true; };
+    sh.querySelectorAll('[data-q],[data-p]').forEach(b => b.addEventListener('click', clearCount)); }
+  if (pc && new RegExp(`^[\\d.]+ (${pc.one}|${pc.many})$`).test(state.portion || '')) state.cnt = true;
   const og = $('#og', sh); if (og) og.oninput = e => { const g = num(e.target.value); if (g > 0) { qty = 1; state.mult = g / f.g; state.portion = `${fmt(g)} g`; state.est = false; show(); } };
   show();
 }
@@ -2022,7 +2054,7 @@ function logSheet(id, opts = {}) {
     <div class="optp" id="pn" hidden>${notesPicker(notes)}</div>
     ${onMenu ? `<button class="go" id="ok">Add to ${dayWord}</button>`
       : `<button class="go" id="okm">Add to ${dayWord} + my menu</button><button class="go alt" id="ok" style="margin-top:8px">Add to ${dayWord} only</button><p class="note" style="margin:6px 2px 0">"+ my menu" keeps it in ${esc(grp)} for one tap next time. "Only" is for one-offs, like a pat of butter.</p>`}
-    <div class="foot">${opts.menuOnly || !onMenu ? `<button class="lk" id="mo">Just put it on my menu</button>` : ''}<button class="lk" id="brand">Change for my brand</button>${f.src === 'usda' ? '' : `<button class="lk" id="ed">Edit this food</button>`}</div>
+    <div class="foot">${opts.menuOnly || !onMenu ? `<button class="lk" id="mo">Just put it on my menu</button>` : ''}<button class="lk" id="brand">Change for my brand</button>${f.recipe || f.src === 'recipe' ? `<button class="lk" id="edr">Change the ingredients</button>` : ''}${f.src === 'usda' ? '' : `<button class="lk" id="ed">Edit this food</button>`}</div>
     ${f.src === 'usda' ? `<p class="note center" style="margin:0">Numbers from the USDA food list${f.srcName && f.srcName !== f.name ? `, where it's called "${esc(f.srcName)}"` : ''}.</p>` : ''}`, sh => {
     bindAmount(sh, f, st); bindNotes(sh, notes);
     wireToggle(sh, 'tgx', 'px'); wireToggle(sh, 'tgt', 'pt'); wireToggle(sh, 'tgn', 'pn');
@@ -2047,6 +2079,7 @@ function logSheet(id, opts = {}) {
     const xm = $('#xmore', sh); if (xm) xm.onclick = () => { const e = logIt(); render(); addToSheet(e.id); };
     $('#brand', sh).onclick = () => brandSheet(f.id);
     const ed = $('#ed', sh); if (ed) ed.onclick = () => foodSheet(f.id);
+    const edr = $('#edr', sh); if (edr) edr.onclick = () => editRecipe(f.id);
   });
 }
 
@@ -2124,21 +2157,25 @@ function partAmount(e, f, q) {
   });
 }
 let recipeDraft = null;
+// open a saved homemade food's ingredients to change them (add a forgotten one, fix an amount)
+function editRecipe(id) { const f = food(id); if (!f) return; const rc = f.recipe || {};
+  recipeDraft = { name: f.name, servings: String(rc.servings || ''), items: JSON.parse(JSON.stringify(rc.items || [])), editId: f.id }; recipeSheet(); }
 function recipeSheet(name) {
-  const r = recipeDraft = recipeDraft || { name: name || '', servings: '', items: [] };
+  if (name !== undefined && recipeDraft && recipeDraft.editId) recipeDraft = null;
+  const r = recipeDraft = recipeDraft || { name: name || '', servings: '', items: [] }, ed = r.editId && food(r.editId);
   const tot = k => r.items.reduce((s, p) => s + (p[k] || 0), 0), sv = num(r.servings) || 0;
-  openSheet(`<h2>Make a recipe</h2><p class="sub">Add each ingredient for the whole batch, or paste the list from a recipe. Then say how many servings it makes, and the app works out one serving.</p>
+  openSheet(`<h2>${ed ? 'Change the recipe' : 'Make a recipe'}</h2><p class="sub">${ed ? 'Add a forgotten ingredient below, or tap × to take one out. Days already logged keep their numbers.' : 'Add each ingredient for the whole batch, or paste the list from a recipe. Then say how many servings it makes, and the app works out one serving.'}</p>
     <label class="f" for="rn">Name</label><input class="in" id="rn" value="${esc(r.name)}" placeholder="e.g. Mom's chicken soup">
     <label class="f" for="rs">How many servings does it make?</label><input class="in" id="rs" inputmode="decimal" value="${esc(r.servings)}" placeholder="e.g. 6" style="max-width:140px">
     <label class="f">Ingredients</label>
     <div class="sum" style="display:block">${r.items.length ? r.items.map((p, i) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:400"><span>${esc(p.name)}, ${esc(p.portion)}</span><button class="lk red xb" data-rx="${i}" aria-label="Take out ${esc(p.name)}">×</button></div>`).join('')
-      + `<div style="margin-top:6px">Whole batch: ${fmt(tot('cal'))} cal · ${fmt1(tot('pro'))} g protein</div><div id="rsv">${sv > 0 ? `One serving: ${fmt(tot('cal') / sv)} cal · ${fmt1(tot('pro') / sv)} g protein` : ''}</div>` : '<span style="font-weight:400">Nothing yet. Search below to add the first ingredient.</span>'}</div>
+      + `<div style="margin-top:6px">Whole batch: ${fmt(tot('cal'))} cal · ${fmt1(tot('pro'))} g protein</div><div id="rsv">${sv > 0 ? `One serving: ${fmt(tot('cal') / sv)} cal · ${fmt1(tot('pro') / sv)} g protein` : ''}</div>` : `<span style="font-weight:400">${ed ? 'This food was saved without its ingredients. Search below to add them, and the numbers will be worked out from them.' : 'Nothing yet. Search below to add the first ingredient.'}</span>`}</div>
     ${(r.todo || []).length ? `<div class="sum todo" style="display:block;border:1.5px dashed var(--cal)"><b>Still to add</b><span class="note" style="display:block;margin:2px 0 4px">Not in the total yet.</span>${r.todo.map((x, i) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:400"><span>${esc(x.line)}</span><span style="display:flex;gap:4px;flex:none"><button class="lk" data-tfind="${i}" style="min-height:44px;padding:0 8px">Find it</button><button class="lk red xb" data-tx="${i}" aria-label="Take ${esc(x.line)} off the list">×</button></span></div>`).join('')}</div>` : ''}
     <div class="srch">${icon.srch}<input id="rq" type="search" placeholder="Search an ingredient, like chicken or carrots" autocomplete="off" aria-label="Search for an ingredient"></div>
     <div id="rres"></div>
     <div class="center"><button class="lk" id="rpaste">Or paste the whole ingredient list</button></div>
-    <button class="go" id="rsave">Next: how much did you have?</button><p class="err" id="rerr" role="alert"></p>
-    ${r.items.length ? '<div class="center"><button class="lk" id="rclear" style="color:var(--mut)">Start over</button></div>' : ''}`, sh => {
+    <button class="go" id="rsave">${ed ? 'Save the recipe' : 'Next: how much did you have?'}</button><p class="err" id="rerr" role="alert"></p>
+    ${ed ? '<div class="center"><button class="lk" id="rcancel" style="color:var(--mut)">Leave it as it was</button></div>' : r.items.length ? '<div class="center"><button class="lk" id="rclear" style="color:var(--mut)">Start over</button></div>' : ''}`, sh => {
     const keep = () => { r.name = $('#rn', sh).value; r.servings = $('#rs', sh).value; };
     const draw = () => { const v = $('#rq', sh).value.trim().toLowerCase(); if (!v) { $('#rres', sh).innerHTML = ''; return; }
       const own = searchOwn(v).filter(f => !f.kind).slice(0, 5), lh = LIST ? searchList(v, 10) : [], ids = ideaSearch(v).full.slice(0, 3);
@@ -2154,6 +2191,7 @@ function recipeSheet(name) {
     $('#rn', sh).oninput = keep;
     $('#rs', sh).oninput = () => { keep(); const n = num(r.servings), el = $('#rsv', sh); if (el) el.textContent = n > 0 && r.items.length ? `One serving: ${fmt(tot('cal') / n)} cal · ${fmt1(tot('pro') / n)} g protein` : ''; };
     const rc = $('#rclear', sh); if (rc) rc.onclick = () => { recipeDraft = null; recipeSheet(); };
+    const rcn = $('#rcancel', sh); if (rcn) rcn.onclick = () => { recipeDraft = null; closeSheet(); };
     $('#rsave', sh).onclick = () => { keep(); const n = num(r.servings), er = $('#rerr', sh);
       if (!r.name.trim()) return er.textContent = 'Give it a name.';
       if (!r.items.length) return er.textContent = 'Add at least one ingredient.';
@@ -2162,6 +2200,12 @@ function recipeSheet(name) {
       const x = { name: r.name.trim().slice(0, 80), serving: '1 serving', cal: tot('cal') / n, pro: tot('pro') / n, per: n, group: 'Meals', est: r.items.some(p => p.est), recipe: { servings: n, items: r.items },
         source: `Recipe added up from: ${r.items.map(p => p.portion + ' ' + p.name).join(', ')}. Makes ${n} servings.` };
       ['fat', 'sod', 'pot', 'mg'].forEach(k => { x[k] = r.items.some(p => p[k] != null) ? tot(k) / n : null; });
+      if (ed) { // update the saved food in place; amounts like "¼ of the batch" follow the new number of servings
+        Object.assign(ed, { name: x.name, cal: x.cal, pro: x.pro, est: x.est, recipe: x.recipe, source: x.source, src: 'recipe' });
+        ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (x[k] != null) ed[k] = x[k]; else delete ed[k]; });
+        ed.portions = (ed.portions || []).filter(q => !/ of the batch$|^the whole batch$/i.test(q.name));
+        if (n > 1) ed.portions.push({ name: '¼ of the batch', mult: n / 4 }, { name: '½ of the batch', mult: n / 2 }, { name: 'The whole batch', mult: n });
+        recipeDraft = null; save(); closeSheet(); render(); toast(`Saved ${ed.name}. One serving is now ${fmt(ed.cal)} cal · ${fmt1(ed.pro)} g protein.`); return; }
       howMuchSheet(x); };
     $('#rpaste', sh).onclick = () => { keep(); pasteSheet(); };
   });
@@ -2330,7 +2374,7 @@ function foodSheet(id, presetName, presetGroup) {
   const st = { once: v.once, group: groupOf(v) };
   const prow = (p, i) => `<div class="prow" data-i="${i}"><input class="in" data-k="name" placeholder="e.g. my large bowl" value="${esc(p.name)}" aria-label="Amount name"><input class="in" data-k="mult" inputmode="decimal" placeholder="1.5" value="${p.mult ?? ''}" aria-label="How many of the usual amount"><button class="ic" data-k="x" aria-label="Remove this amount">×</button></div>`;
   openSheet(`<h2>${isNew ? 'Add a food' : 'Edit ' + esc(v.name)}</h2><p class="sub">${f && f.source ? 'Where the numbers came from: ' + esc(f.source) + '. ' : ''}${isNew ? 'Numbers from the label, a recipe you\'ve worked out, or your best guess.' : 'Changes apply from now on. Days already logged keep their numbers.'}</p>
-    ${isNew ? '<button class="go alt" id="torec" style="margin:0 0 6px">Homemade? Add it up from the ingredients</button>' : ''}
+    ${isNew ? '<button class="go alt" id="torec" style="margin:0 0 6px">Homemade? Add it up from the ingredients</button>' : f.recipe || f.src === 'recipe' ? '<button class="go alt" id="edrec" style="margin:0 0 6px">Change the ingredients</button>' : ''}
     <label class="f" for="fn">Name</label><input class="in" id="fn" value="${esc(v.name)}" placeholder="e.g. Greek yogurt">
     <label class="f">Menu section</label><div class="chips" id="fg">${GROUPS.map(g => `<button class="chip" data-g="${g}" aria-pressed="${groupOf(v) === g}">${g}</button>`).join('')}</div>
     <label class="f" for="fu">Amount these numbers are for</label><input class="in" id="fu" value="${esc(v.usual)}" placeholder="e.g. 1 bar, 1 cup, my small bowl"><p class="note" style="margin:4px 0 0">From a store? Use the serving on the label, like "1 bar", and copy its calories and protein. This is the amount one tap adds. Add other amounts below, like "½ bar".</p>
@@ -2344,6 +2388,7 @@ function foodSheet(id, presetName, presetGroup) {
     ${isNew ? `<button class="go" id="saveLog">Save and add to ${day === todayStr() ? 'today' : esc(shortDate(day))}</button><button class="go alt" id="save">Just save it, without adding to today</button>`
       : `<button class="go" id="save">Save changes</button><div class="center"><button class="lk red" id="rm">${v.once ? 'Forget this food' : 'Take off my menu'}</button></div>`}`, sh => {
     const tr = $('#torec', sh); if (tr) tr.onclick = () => recipeSheet($('#fn', sh).value);
+    const er = $('#edrec', sh); if (er) er.onclick = () => editRecipe(f.id);
     sh.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.group = b.dataset.g; sh.querySelectorAll('[data-g]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
     const pl = $('#pl', sh);
     const wireP = () => pl.querySelectorAll('[data-k=x]').forEach(b => b.onclick = () => b.closest('.prow').remove());

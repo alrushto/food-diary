@@ -153,7 +153,8 @@ label.f{display:block;font-size:calc(var(--u)*13);color:var(--mut);margin:12px 2
 .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;min-height:48px;border-top:1px solid var(--line)}
 .sw input{width:22px;height:22px;accent-color:var(--pro)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 76px);width:min(488px,calc(100% - 32px));background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:calc(var(--u)*14);z-index:30}
-.toast button{border:0;background:none;color:var(--tbtn,var(--bon));font-weight:700;min-height:40px;padding:0 10px}
+.toast button{border:0;background:none;color:var(--tbtn,var(--bon));font-weight:700;min-height:40px;padding:0 10px;white-space:nowrap;flex:none}
+.toast>span:first-child{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.toast>span:last-child{flex:none;gap:4px}
 .err{color:var(--red);font-size:calc(var(--u)*13);margin:6px 2px 0}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:12;display:flex;justify-content:center;gap:6px;padding:6px 16px calc(env(safe-area-inset-bottom) + 6px);background:color-mix(in srgb,var(--bg) 94%,transparent);border-top:1px solid var(--line);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .tabs button{flex:1;max-width:200px;border:0;background:none;color:var(--mut);font-weight:600;font-size:calc(var(--u)*12);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:50px;border-radius:12px}
