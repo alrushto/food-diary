@@ -5,34 +5,35 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Food diary">
+<meta name="apple-mobile-web-app-title" content="Every Bite">
 <meta name="theme-color" content="#eef4f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c181d" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<title>Food diary</title>
-<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+<title>Every Bite</title>
+<link rel="preload" href="nunito.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-/* Inter is saved with the app (inter.woff2, SIL Open Font License, see inter-LICENSE.txt), so nothing is fetched from Google and it works offline */
-@font-face{font-family:Inter;font-style:normal;font-display:swap;font-weight:100 900;src:url(inter.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+/* Nunito (rounded ends, soft and friendly; F1, 2026-12-09) is saved with the app (nunito.woff2, SIL Open Font License, see nunito-LICENSE.txt), so nothing is fetched from Google and it works offline */
+@font-face{font-family:Nunito;font-style:normal;font-display:swap;font-weight:200 1000;src:url(nunito.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* VOICE calm, everyday, kind: a tool used eleven times a day, never scolding
    IDEA your own café menu: regular foods as boxes, one tap logs, the bars fill
    PICTURE the two bars and the menu, together on the first screen
    COLOUR Harbour: teal (calories), indigo (protein), striped gold (bonus past target) on soft grey-blue / deep sea
-   TYPE Inter, D1 Soft and tidy: compact, rounded corners, soft colour
+   NAME Every Bite: every bit counts, for any goal that needs a daily minimum
+   TYPE Nunito (F1), D1 Soft and tidy: compact, rounded corners, soft colour
    LAYOUT one column, phone first; centred and capped at 520px on bigger screens */
-:root{color-scheme:light;--tbtn:#f2d14b;--bg:#eef4f6;--surf:#ffffff;--ink:#10242c;--mut:#405861;--red:#b3261e;
+:root{color-scheme:light;--peach:#fbe8d9;--tbtn:#f2d14b;--bg:#eef4f6;--surf:#ffffff;--ink:#10242c;--mut:#405861;--red:#b3261e;
  --cal-l:#0b7a85;--pro-l:#3d3fb8;--bon-l:#946f00;--cal-d:#45c6d1;--pro-d:#a9abff;--bon-d:#f2d14b;
  --cal:var(--cal-l);--pro:var(--pro-l);--bon:var(--bon-l);
  --line:color-mix(in srgb,var(--ink) 11%,transparent);--u:.0625rem;--fs:calc(var(--u)*16);--tileh:52px;--gap:8px;--r:18px;--barh:10px;--bstripe:repeating-linear-gradient(-45deg,var(--bon) 0 3px,color-mix(in srgb,var(--bon) 45%,var(--surf)) 3px 5px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--tbtn:#3d3fb8;color-scheme:dark;--bg:#0c181d;--surf:#15252c;--ink:#e6f1f4;--mut:#9fb6bf;--red:#ff8a80;--cal:var(--cal-d);--pro:var(--pro-d);--bon:var(--bon-d)}}
-:root[data-theme=dark]{--tbtn:#3d3fb8;color-scheme:dark;--bg:#0c181d;--surf:#15252c;--ink:#e6f1f4;--mut:#9fb6bf;--red:#ff8a80;--cal:var(--cal-d);--pro:var(--pro-d);--bon:var(--bon-d)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--tbtn:#3d3fb8;--peach:#3a2a22;color-scheme:dark;--bg:#0c181d;--surf:#15252c;--ink:#e6f1f4;--mut:#9fb6bf;--red:#ff8a80;--cal:var(--cal-d);--pro:var(--pro-d);--bon:var(--bon-d)}}
+:root[data-theme=dark]{--tbtn:#3d3fb8;--peach:#3a2a22;color-scheme:dark;--bg:#0c181d;--surf:#15252c;--ink:#e6f1f4;--mut:#9fb6bf;--red:#ff8a80;--cal:var(--cal-d);--pro:var(--pro-d);--bon:var(--bon-d)}
 /* text follows the iPhone's own Larger Text setting (Settings > Accessibility > Display & Text Size) */
 @supports (font:-apple-system-body){@media (hover:none) and (pointer:coarse){html{font:-apple-system-body}:root{--u:calc(1rem / 17)}}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:var(--fs)/1.4 Inter,system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:var(--fs)/1.4 Nunito,system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 2px var(--surf)}
@@ -50,7 +51,7 @@ button{cursor:pointer}
 .gl{display:flex;justify-content:space-between;gap:8px;font-size:calc(var(--u)*14);margin-bottom:6px}.gl b{font-size:calc(var(--u)*15)}
 .tr{height:var(--barh);border-radius:99px;background:color-mix(in srgb,var(--ink) 18%,transparent);position:relative;overflow:hidden}
 .tr i,.tr u{position:absolute;top:0;bottom:0;left:0}
-.tr i{border-radius:99px}.tr u{border-radius:0 99px 99px 0;background:var(--bstripe);border-left:2px solid var(--surf)}
+.tr i{border-radius:99px}.tr s{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--surf);text-decoration:none}.tr u{border-radius:0 99px 99px 0;background:var(--bstripe);border-left:2px solid var(--surf)}
 @media(prefers-reduced-motion:no-preference){.tr i,.tr u{transition:width .45s ease,left .45s ease}}
 .gn{font-size:calc(var(--u)*13);margin-top:5px;color:var(--mut)}
 .gn.bn{color:var(--ink);font-weight:600}
@@ -65,7 +66,7 @@ button{cursor:pointer}
 .row .n{color:var(--mut);font-size:calc(var(--u)*13);white-space:nowrap;text-align:right;flex:none}
 .mh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px;font-weight:700;font-size:calc(var(--u)*15);margin:16px 2px 8px}
 .mh small{font-weight:500;font-size:calc(var(--u)*12.5);color:var(--mut);text-align:right;margin-left:auto}
-.bst{background:color-mix(in srgb,var(--pro) 13%,var(--surf));border-radius:16px;padding:10px;margin-bottom:var(--gap)}
+.bst{background:var(--peach);border-radius:16px;padding:10px;margin-bottom:var(--gap)}
 .bst .bh{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:calc(var(--u)*14)}
 .bst .bh button{border:0;background:none;color:var(--mut);font-size:calc(var(--u)*13);font-weight:600;min-height:36px;padding:0 4px}
 .bst .bc{display:flex;gap:6px;margin-top:6px}
@@ -182,7 +183,7 @@ label.f{display:block;font-size:calc(var(--u)*13);color:var(--mut);margin:12px 2
 .zone .card:last-child,.zone>.mn:last-child{margin-bottom:0}
 .z1{background:color-mix(in srgb,var(--cal) var(--zt1,10%),var(--bg))}
 .z2{background:color-mix(in srgb,var(--pro) var(--zt2,8%),var(--bg))}
-.z3{background:color-mix(in srgb,var(--bon) var(--zt3,14%),var(--bg))}
+.z3{background:none;padding:0 6px}
 .z4{background:color-mix(in srgb,var(--ink) var(--zt4,5%),var(--bg))}
 .fdl{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;width:100%;border-top:1px solid var(--line);margin-top:10px;padding:10px 0 0;min-height:40px;font-weight:600;font-size:calc(var(--u)*14);text-align:left}.fdl small{font-weight:400;color:var(--mut);font-size:calc(var(--u)*12.5)}
 /* while searching, the menu sections step aside so the results are what you see */

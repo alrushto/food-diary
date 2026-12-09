@@ -1,4 +1,4 @@
-/* Food diary, round one. Everything is saved on this phone only. Nothing is sent anywhere. */
+/* Every Bite (food diary).  Everything is saved on this phone only. Nothing is sent anywhere. */
 {
 /* ---------- design defaults (the ?dev panel's "Copy settings" output goes here) ---------- */
 const DESIGN = {
@@ -125,12 +125,19 @@ const icon = {
   out: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V6M16 20v-8M21 20H3"/></svg>',
   srch: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>'
 };
-function bars(t, tg) {
+// where each food ends on a bar, so the fill shows one small step per food (D1, 2026-12-09)
+function steps(L, key, tot) {
+  const out = []; let run = 0;
+  (L || []).slice().reverse().forEach(e => { const v = allParts(e).reduce((a, p) => a + (p[key] || 0), 0); if (v > 0) { run += v; out.push(run); } });
+  return out.filter(x => x < tot - 0.5);
+}
+function bars(t, tg, L) {
   return [{ n: 'Calories', v: t.cal, t: tg.cal, u: '', col: 'var(--cal)' }, { n: 'Protein', v: t.pro, t: tg.pro, u: ' g', col: 'var(--pro)' }].map(m => {
     const mx = Math.max(m.v, m.t) || 1, a = Math.min(m.v, m.t) / mx * 100, b = m.v > m.t ? (m.v - m.t) / mx * 100 : 0;
+    const st = []; steps(L, m.n === 'Calories' ? 'cal' : 'pro', m.v).forEach(x => { const p = Math.min(x, m.t) / mx * 100; if (p < a - 1 && (!st.length || p - st[st.length - 1] >= 1.5)) st.push(p); });
     // judged on the rounded numbers shown, so "80 of 80 g" never says "0 g still to go"
     const note = reached(m.v, m.t) ? `<div class="gn bn">Target reached${Math.round(m.v - m.t) > 0 ? `, +${fmt(m.v - m.t)}${m.u} bonus` : ""}</div>` : `<div class="gn">${fmt(m.t - m.v)}${m.u} still to go</div>`;
-    return `<div class="gb" data-src="${m.n === 'Calories' ? 'cal' : 'pro'}" role="button" tabindex="0" aria-label="${m.n}: where it came from"><div class="gl"><b>${m.n}</b><span>${fmt(m.v)} of ${fmt(m.t)}${m.u}</span></div><div class="tr" role="img" aria-label="${m.n}: ${fmt(m.v)} of ${fmt(m.t)}${m.u}"><i style="width:${a}%;background:${m.col}"></i>${b ? `<u style="left:${a}%;width:${b}%"></u>` : ''}</div>${note}</div>`;
+    return `<div class="gb" data-src="${m.n === 'Calories' ? 'cal' : 'pro'}" role="button" tabindex="0" aria-label="${m.n}: where it came from"><div class="gl"><b>${m.n}</b><span>${fmt(m.v)} of ${fmt(m.t)}${m.u}</span></div><div class="tr" role="img" aria-label="${m.n}: ${fmt(m.v)} of ${fmt(m.t)}${m.u}"><i style="width:${a}%;background:${m.col}"></i>${st.map(p => `<s style="left:${p.toFixed(2)}%"></s>`).join('')}${b ? `<u style="left:${a}%;width:${b}%"></u>` : ''}</div>${note}</div>`;
   }).join('');
 }
 const tileNums = f => isBuild(f.kind) ? 'build it your way' : `${fmt(f.cal)} cal · ${fmt1(f.pro)} g`;
@@ -206,7 +213,7 @@ function render() {
       <div class="two"><div><label class="f" for="t-cal">Calories a day</label><input class="in" id="t-cal" inputmode="numeric" placeholder="e.g. 2000"></div>
       <div><label class="f" for="t-pro">Protein a day (g)</label><input class="in" id="t-pro" inputmode="decimal" placeholder="e.g. 90"></div></div><p class="err" id="t-err" role="alert"></p>
       <button class="go" data-a="setTargets">Save my targets</button><p class="note" style="margin:8px 0 0">Everything you enter stays on this phone. Nothing is sent anywhere.</p><button class="lk" data-a="tHelp" style="display:block;margin:4px auto 0">Don't know your numbers? Help me work them out</button></section>`;
-  } else h += `<section class="card">${bars(t, tg)}${mgLine(t)}${lastFoodLine()}${list.length || drinksOn(day).length ? `<button class="lk fdl" data-a="dayPage">See the full day<span aria-hidden="true"> ›</span><small>every number, drinks and notes</small></button>` : ''}</section>`;
+  } else h += `<section class="card">${bars(t, tg, list)}${mgLine(t)}${lastFoodLine()}${list.length || drinksOn(day).length ? `<button class="lk fdl" data-a="dayPage">See the full day<span aria-hidden="true"> ›</span><small>every number, drinks and notes</small></button>` : ''}</section>`;
   if (tg) h = `<div class="pin" id="pin" aria-hidden="true">${[['Calories', t.cal, tg.cal, '', 'var(--cal)'], ['Protein', t.pro, tg.pro, ' g', 'var(--pro)']].map(([n, v, g, u, c]) => `<div><span><b>${n}</b> ${fmt(v)} of ${fmt(g)}${u}</span>${miniBar(v, g, c)}</div>`).join('')}</div>` + h;
   h += '</section>';
   if (trackOn('drinks')) h += `<section class="zone z2" aria-label="Drinks">${drinksCard(day)}</section>`;
@@ -242,7 +249,7 @@ function render() {
     h += '<section class="zone z4" aria-label="Today so far">';
     h += `<div class="mh" style="margin-top:2px"><span role="heading" aria-level="2">${isToday ? 'Today so far' : 'What you had'}</span><small>${list.length ? 'tap one for details' : ''}</small></div>`;
     const both = list.map(e => [e.time, shortRow(e)]).concat(trackOn('drinks') ? drinksOn(day).map(d => [d.time, drinkRow(d)]) : []).sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0);
-    h += both.length ? `<div class="ls">${both.map(x => x[1]).join('')}</div>` : `<div class="ls"><p class="empty">Nothing logged ${isToday ? 'yet today' : 'on this day'}.</p></div>`;
+    h += both.length ? `<div class="ls">${both.map(x => x[1]).join('')}</div>` : `<div class="ls"><p class="empty">${isToday ? 'Nothing yet today. Every bite counts.' : 'Nothing logged on this day.'}</p></div>`;
     h += `<button class="go alt" data-a="addToday" style="margin-top:8px">+ Add to ${isToday ? 'today' : esc(shortDate(day))}</button>`;
     if (!list.length && entriesOn(addDays(day, -1)).length) h += `<div class="center"><button class="lk" data-a="again" style="font-size:calc(var(--u)*14)">Same as yesterday</button></div>`;
     if (list.length) h += `<div class="center" style="gap:14px;display:flex;justify-content:center;flex-wrap:wrap"><button class="lk" data-a="dayPage" style="font-size:calc(var(--u)*14)">See the full day</button>${entriesOn(addDays(day, -1)).length ? '<button class="lk" data-a="again" style="font-size:calc(var(--u)*14)">Same as yesterday</button>' : ''}<button class="lk" data-a="clearDay" style="color:var(--mut);font-size:calc(var(--u)*14)">Clear ${isToday ? "today's" : "this day's"} list</button></div>`;
@@ -790,7 +797,7 @@ function renderDay() {
   let h = `<header class="top"><button class="ic" data-a="dayBack" aria-label="Back to the week">${icon.back}</button>
     <h1>${esc(d === todayStr() ? 'Today' : parseD(d).toLocaleDateString('en-CA', { weekday: 'long' }))}<span class="d">${esc(parseD(d).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' }))}</span></h1>
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>`;
-  if (tg) h += `<section class="card">${bars(t, tg)}</section>`;
+  if (tg) h += `<section class="card">${bars(t, tg, L)}</section>`;
   { const w = (S.weights || []).find(x => x.date === d);
     if (trackOn('weight') || w) h += `<section class="card wtc"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><b>Weight</b><small class="note" style="display:block;margin:0">${w ? `${wShow(w.kg)}${w.time ? ` at ${time12(w.time)}` : ''}` : 'Not logged this day. Optional.'}</small></span><button class="go alt" data-a="weightDay" data-d="${d}" style="width:auto;margin:0;padding:0 16px;min-height:44px">${w ? 'Change' : 'Log my weight'}</button></div></section>`; }
   const dks = drinksOn(d).slice().reverse();
@@ -1195,7 +1202,7 @@ async function shareMenu(msg) {
     ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (f[k] != null) o[k] = Math.round(f[k] * 10) / 10; }); return o; });
   const data = JSON.stringify({ app: 'food-diary-foods', kind: 'shared-menu', saved: new Date().toISOString(), note: 'A menu of foods only. No diary entries.', foods }, null, 1);
   const name = `food-diary-menu-${todayStr()}.json`, file = new File([data], name, { type: 'application/json' });
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'My food diary menu' }); msg.textContent = `Shared ${foods.length} foods.`; return; } }
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'My Every Bite menu' }); msg.textContent = `Shared ${foods.length} foods.`; return; } }
   catch (e) { if (e && e.name === 'AbortError') { msg.textContent = 'Not shared.'; return; } }
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); msg.textContent = `Saved a file with ${foods.length} foods. Send it to your friend by text or email.`; }
   catch (_) { msg.textContent = 'Saving a file is blocked here. It works in the real app on your phone.'; }
@@ -1277,7 +1284,7 @@ async function exportForAnalysis(msg) {
     diary: S
   };
   const name = `food-diary-for-analysis-${todayStr()}.json`, file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Food diary for analysis' }); msg.textContent = 'Saved. Send this file to Claude when you want a check.'; return; } }
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Every Bite diary for analysis' }); msg.textContent = 'Saved. Send this file to Claude when you want a check.'; return; } }
   catch (e) { if (e && e.name === 'AbortError') { msg.textContent = 'Not saved.'; return; } }
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); msg.textContent = 'Saved to your downloads. Send this file to Claude when you want a check.'; }
   catch (_) { msg.textContent = 'Saving a file is blocked here. It works in the real app on your phone.'; }
@@ -2571,7 +2578,7 @@ function settingsSheet() {
     <button class="row" id="rmd" style="border-top:1px solid var(--line);${installKind() ? '' : 'margin-top:6px'}"><span>Set up reminders to eat<small>A nudge on your phone at times you choose, like 10:30, 2:30 and 7:30</small></span><span class="n">›</span></button>
     ${S.sample ? '<div class="center"><button class="lk red" id="cs">Clear the sample foods</button></div>' : ''}
     <div style="margin-top:22px"><b>Start fresh</b><p class="note">Erases everything on this phone: your foods, everything logged, output entries and targets. Save a backup first if you might want any of it.</p><button class="go alt" id="wipe" style="color:var(--red)">Erase everything and start fresh</button><div id="wipeask" hidden><p class="note"><b>Are you sure?</b> This can't be undone unless you have a backup file.</p><div class="two"><button class="go alt" id="wipeno">Keep everything</button><button class="go" id="wipeyes" style="background:var(--red)">Yes, erase it all</button></div></div></div>
-    <p class="note" style="margin-top:16px">Food diary. Built with Claude; it doesn't use Claude to run. Your diary never leaves this phone. The app goes online only to check for its own updates and to look up barcodes.</p>`, sh => { $('#hlp', sh).onclick = helpSheet; $('#rmd', sh).onclick = remindSheet; const ins = $('#ins', sh); if (ins) ins.onclick = installSheet;
+    <p class="note" style="margin-top:16px">Every Bite, a food diary where every bit counts. Built with Claude; it doesn't use Claude to run. Your diary never leaves this phone. The app goes online only to check for its own updates and to look up barcodes.</p>`, sh => { $('#hlp', sh).onclick = helpSheet; $('#rmd', sh).onclick = remindSheet; const ins = $('#ins', sh); if (ins) ins.onclick = installSheet;
     $('#sth', sh).onclick = () => targetHelper(settingsSheet);
     $('#st', sh).onclick = () => { if (setTargets(num($('#sc', sh).value), num($('#sp', sh).value), $('#serr', sh))) { closeSheet(); render(); toast('Targets saved'); } };
     $('#bk', sh).onclick = () => backup($('#bmsg', sh));
@@ -2647,7 +2654,7 @@ async function backup(msg) {
   const name = `food-diary-backup-${todayStr()}.json`, file = new File([data], name, { type: 'application/json' });
   const done = () => { S.lastBackup = Date.now(); save(); msg.textContent = 'Backup saved. Keep it in Files or iCloud Drive.'; };
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Food diary backup' }); done(); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Every Bite backup' }); done(); return; }
   } catch (e) { if (e && e.name === 'AbortError') { msg.textContent = 'Backup not saved.'; return; } }
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); done(); }
   catch (_) { msg.textContent = 'Saving a file is blocked here. It works in the real app on your phone.'; }

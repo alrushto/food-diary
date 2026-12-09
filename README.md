@@ -1,6 +1,6 @@
-# Food diary
+# Every Bite
 
-A food diary and calorie and protein calculator in one. You log what you eat and drink as you go, and the app does the math: how much you've had today, and how much is still to go to reach the targets your dietitian gave you.
+Every Bite is a food diary and calorie and protein calculator in one. You log what you eat and drink as you go, and the app does the math: how much you've had today, and how much is still to go to reach the targets your dietitian gave you.
 
 It was made for someone with an ileostomy who is working to keep weight on. Most food apps are built to help people eat less. This one treats every target as a minimum to reach. A full bar turns gold and says "Target reached", never a warning.
 
