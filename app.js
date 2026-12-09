@@ -2408,24 +2408,38 @@ function browseMatch(x, q) { const w = q.toLowerCase().split(/[\s,]+/).filter(t 
 async function addInSheet(g, q) {
   if (!LIST) await loadList();
   let full = false;
-  openSheet(`<h2>Add to ${esc(g)}</h2><p class="sub">Tap a food. Next you can add it to today, keep it on your menu in ${esc(g)}, or both.</p>
+  // A, 2026-12-09: tick several, like Browse. Keys: "b<k>" for Browse foods, "l<i>" for the full food list
+  const pick = new Map(), dw = day === todayStr() ? 'today' : shortDate(day);
+  openSheet(`<h2>Add to ${esc(g)}</h2><p class="sub">Tick one or more, then add them to ${esc(dw)} and your menu, or just your menu.</p>
     <div class="srch">${icon.srch}<input id="iq" type="search" placeholder="Find a food, like ${g === 'Fruit and vegetables' ? 'peas or mango' : g === 'Protein' ? 'ham or eggs' : 'cheese or toast'}" autocomplete="off" aria-label="Find a food to add to ${esc(g)}" value="${esc(q || '')}"></div>
-    <div id="ires"></div>`, sh => {
-    // A1: the pick opens with "Add to today + my menu", "Add to today only", or "Only put it on my menu"
-    const put = f => { if (!f) return; save(); logSheet(f.id, { group: g, menuOnly: true }); };
-    const row = x => `<button class="row" data-ii="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
+    <div id="ires"></div><div class="stick"><button class="go" id="iok" disabled>Tick foods to add</button><button class="go alt" id="imo" hidden style="margin-top:8px">Just put them on my menu</button></div>`, sh => {
+    const row = x => `<button class="row bz" data-ii="${x.k}" aria-pressed="${pick.has('b' + x.k)}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
+    const lrow = i => `<button class="row bz" data-il="${i}" aria-pressed="${pick.has('l' + i)}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`;
+    const ok = $('#iok', sh), mo = $('#imo', sh);
+    const upd = () => { const n = pick.size; ok.disabled = !n; ok.textContent = n ? `Add ${n === 1 ? 'it' : n} to ${dw} + my menu` : 'Tick foods to add'; mo.hidden = !n; mo.textContent = n === 1 ? 'Just put it on my menu' : `Just put ${n} on my menu`; };
     const draw = () => { const v = $('#iq', sh).value.trim(), items = LIST ? ideaItems() : [];
       const here = items.filter(x => x.g === g && browseMatch(x, v)), other = v ? items.filter(x => x.g !== g && x.g !== 'Takeout' && browseMatch(x, v)).slice(0, 6) : [];
       const lh = full && v && LIST ? searchList(v.toLowerCase(), 12) : [];
       $('#ires', sh).innerHTML = `<div class="res">
         ${here.length ? `<div class="mh" style="margin:6px 2px 0"><span role="heading" aria-level="2">${v ? 'In ' + esc(g) : esc(g) + ' in Browse'}</span><small>plain everyday amounts</small></div>${here.map(row).join('')}` : v ? `<p class="note" style="margin:8px 2px">No "${esc(v)}" in ${esc(g)} yet.</p>` : ''}
         ${other.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Elsewhere in Browse</span></div>${other.map(row).join('')}` : ''}
-        ${lh.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Full food list</span><small>USDA</small></div>${lh.map(i => `<button class="row" data-il="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('')}` : ''}
+        ${lh.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Full food list</span><small>USDA</small></div>${lh.map(lrow).join('')}` : ''}
         </div><div class="nf"><b>Not what you need?</b>${v && !full ? `<button class="go alt" id="ifull">Search the full food list for "${esc(v)}"</button>` : !v ? '<p class="note" style="margin:0">Type above to search, or:</p>' : ''}<button class="go alt" data-inew="1">+ Something new${v ? `: "${esc(v)}"` : ''}</button></div>`;
-      sh.querySelectorAll('[data-ii]').forEach(b => b.onclick = () => { const x = ideaItems().find(y => y.k === +b.dataset.ii); if (!x) return; if (x.own) return put(x.own); const was = false; const f0 = addIdea(x); const f = f0 || S.foods.find(z => z.name.toLowerCase() === x.name.toLowerCase()); if (f && !was) f.once = true; put(f); });
-      sh.querySelectorAll('[data-il]').forEach(b => b.onclick = () => put(ensureListFood(+b.dataset.il)));
       const fb = $('#ifull', sh); if (fb) fb.onclick = () => { full = true; draw(); };
       sh.querySelector('[data-inew]').onclick = () => newChooser($('#iq', sh).value.trim(), g); };
+    $('#ires', sh).onclick = ev => { const b = ev.target.closest('[data-ii],[data-il]'); if (!b) return;
+      const key = b.dataset.ii != null ? 'b' + b.dataset.ii : 'l' + b.dataset.il;
+      if (pick.has(key)) pick.delete(key); else pick.set(key, b.dataset.ii != null ? { b: +b.dataset.ii } : { l: +b.dataset.il });
+      b.setAttribute('aria-pressed', pick.has(key)); upd(); };
+    // each pick becomes one of your foods in this section (a food already on your menu stays where it is)
+    const foodsOf = () => { const items = ideaItems(); return [...pick.values()].map(v => {
+      if (v.b != null) { const x = items.find(y => y.k === v.b); if (!x) return null; if (x.own) return x.own; const f = addIdea(x); if (f) f.group = g; return f; }
+      const ex = S.foods.find(y => y.src === 'usda' && y.srcName === LIST.foods[v.l][0] && !y.once && !y.removed); if (ex) return ex; const ms = listMeasures(v.l), f = ensureListFood(v.l); f.once = false; delete f.removed; f.group = g; setUsual(f, v.l, ms[0][0], ms[0][1]); return f; }).filter(Boolean); };
+    mo.onclick = () => { const fs = foodsOf(); save(); closeSheet(); render(); toast(`${fs.length === 1 ? fs[0].name + ' is' : fs.length + ' foods are'} on your menu in ${g}.`); };
+    ok.onclick = () => { const fs = foodsOf(); save();
+      if (fs.length === 1) { closeSheet(true); render(); return logSheet(fs[0].id); }
+      const t = defTime(), es = fs.map(f => makeEntry(f, 1, f.usual || 'usual amount', day, t)); S.log.push(...es); save(); closeSheet(); render();
+      toast(`Added ${fs.length} to ${dw} and your menu. Tap one under ${day === todayStr() ? 'Today so far' : 'What you had'} to change how much.`, () => { const ids = new Set(es.map(e => e.id)); S.log = S.log.filter(e => !ids.has(e.id)); save(); render(); }); };
     $('#iq', sh).oninput = () => { full = false; draw(); }; draw();
   });
 }
