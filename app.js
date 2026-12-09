@@ -125,6 +125,18 @@ const icon = {
   out: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V6M16 20v-8M21 20H3"/></svg>',
   srch: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>'
 };
+// W1 (2026-12-09): what the app is, at the top of Settings and on the welcome card
+const ABOUT = '<div class="about"><b>Every bite counts.</b><p>For anyone who needs to eat more, not less: through treatment, after surgery, with an ostomy, or while building back strength. Log what you eat and drink, and watch each bite add up toward your own daily targets. Everything stays on your phone.</p></div>';
+// a second tap to confirm anything that hides, clears or removes (A, 2026-12-09): the first tap asks "Sure? Tap again", which goes back after 5 seconds
+function armSure(btn) {
+  if (btn.dataset.armed) { clearTimeout(btn._sureT); delete btn.dataset.armed; return true; }
+  btn.dataset.armed = '1'; const was = btn.innerHTML, lab = btn.getAttribute('aria-label');
+  btn.innerHTML = btn.classList.contains('ic') ? 'Sure?' : 'Sure? Tap again'; btn.classList.add('sure'); if (lab) btn.setAttribute('aria-label', 'Sure? Tap again to ' + lab.toLowerCase());
+  btn._sureT = setTimeout(() => { delete btn.dataset.armed; btn.innerHTML = was; btn.classList.remove('sure'); if (lab) btn.setAttribute('aria-label', lab); }, 5000);
+  return false;
+}
+const sureFn = (btn, fn) => ev => { if (armSure(btn)) fn(ev); };
+const SURE = new Set(['installHide', 'clearSample', 'hideTip', 'outNo', 'outputOff']);
 // where each food ends on a bar, so the fill shows one small step per food (D1, 2026-12-09)
 function steps(L, key, tot) {
   const out = []; let run = 0;
@@ -209,7 +221,7 @@ function render() {
   if (PRESET && !S.presetAdded) h += `<section class="card" style="background:color-mix(in srgb,var(--pro) 12%,var(--surf))"><b style="font-size:calc(var(--u)*17)">Your ${PRESET.foods.length} foods are ready</b><p class="note" style="margin:6px 0 4px">Claude worked out calories and protein for the foods you listed. Most are estimates, marked as such. You can change any of them later.</p><button class="go" data-a="addPreset">Add my ${PRESET.foods.length} foods to my menu</button><p class="note" id="pmsg2" role="status"></p></section>`;
   h += '<section class="zone z1" aria-label="Targets">';
   if (!tg) {
-    h += `<section class="card"><b style="font-size:calc(var(--u)*17)">Set your targets to start</b><p class="note" style="margin:6px 0 4px">Use the daily numbers from your dietitian if you have them. They count as a minimum to reach. You can change them any time.</p>
+    h += `<section class="card">${ABOUT}<b style="font-size:calc(var(--u)*17)">Set your targets to start</b><p class="note" style="margin:6px 0 4px">Use the daily numbers from your dietitian if you have them. They count as a minimum to reach. You can change them any time.</p>
       <div class="two"><div><label class="f" for="t-cal">Calories a day</label><input class="in" id="t-cal" inputmode="numeric" placeholder="e.g. 2000"></div>
       <div><label class="f" for="t-pro">Protein a day (g)</label><input class="in" id="t-pro" inputmode="decimal" placeholder="e.g. 90"></div></div><p class="err" id="t-err" role="alert"></p>
       <button class="go" data-a="setTargets">Save my targets</button><p class="note" style="margin:8px 0 0">Everything you enter stays on this phone. Nothing is sent anywhere.</p><button class="lk" data-a="tHelp" style="display:block;margin:4px auto 0">Don't know your numbers? Help me work them out</button></section>`;
@@ -453,7 +465,7 @@ function weightSheet(date) {
       if (!(kg > 20 && kg < 400)) { $('#werr', sh).textContent = `Type your weight in ${wUnit()}, like ${wUnit() === 'lb' ? '150' : '68.5'}.`; return; }
       const tm = $('#wt', sh).value || null, had = (S.weights || []).some(w => w.date === d);
       S.weights = (S.weights || []).filter(w => w.date !== d); S.weights.push({ id: uid(), date: d, kg: Math.round(kg * 100) / 100, ...(tm ? { time: tm } : {}) }); save(); closeSheet(); render(); toast(`Saved ${wShow(kg)}${tm ? ` at ${time12(tm)}` : ''}${had ? ', in place of the earlier one' : ''}`); };
-    sh.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { S.weights = S.weights.filter(w => w.id !== b.dataset.wx); save(); render(); weightSheet(); });
+    sh.querySelectorAll('[data-wx]').forEach(b => b.onclick = sureFn(b, () => { S.weights = S.weights.filter(w => w.id !== b.dataset.wx); save(); render(); weightSheet(); }));
   });
 }
 
@@ -915,7 +927,7 @@ function drinkSheet(typeId, id) {
       const nd = { id: uid(), date: day, ...d }; S.drinks.push(nd); S.drinksOpen = false; save(); closeSheet(); render();
       toast(`Added ${drinkName(nd)}, ${mlText(nd.ml)}`, () => { S.drinks = S.drinks.filter(x => x.id !== nd.id); save(); render(); });
     };
-    const dd = $('#ddel', sh); if (dd) dd.onclick = () => { const i = S.drinks.indexOf(d0); S.drinks.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.drinks.splice(i, 0, d0); save(); render(); }); };
+    const dd = $('#ddel', sh); if (dd) dd.onclick = sureFn(dd, () => { const i = S.drinks.indexOf(d0); S.drinks.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.drinks.splice(i, 0, d0); save(); render(); }); });
   });
 }
 // Settings: edit the drink buttons
@@ -951,7 +963,7 @@ function drinkTypeSheet(id, after) {
       if (t0) { if (['cal', 'pro', 'fat', 'sod', 'pot', 'mg'].some(k => (t0[k] ?? null) !== (t[k] ?? null))) { t.source = 'Your own numbers'; t.est = false; } Object.assign(t0, t); fillDrinkMg(t0); } else { t.id = uid(); drinkTypes().splice(drinkTypes().length - 1, 0, { source: 'Your own numbers', ...t }); }
       save(); if (after) { render(); after(t0 ? t0.id : t.id); } else drinkTypesSheet(); };
     $('#tback', sh).onclick = () => after ? closeSheet() : drinkTypesSheet();
-    const td = $('#tdel', sh); if (td) td.onclick = () => { S.drinkTypes = drinkTypes().filter(x => x.id !== t0.id); save(); drinkTypesSheet(); };
+    const td = $('#tdel', sh); if (td) td.onclick = sureFn(td, () => { S.drinkTypes = drinkTypes().filter(x => x.id !== t0.id); save(); drinkTypesSheet(); });
   }, after ? null : drinkTypesSheet);
 }
 
@@ -1725,7 +1737,7 @@ function buildSheet(bid, eid, draft) {
     const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smin', sh).innerHTML = inList(); $('#smbx', sh).innerHTML = batchBox(); $('#smt', sh).innerHTML = total(); $('#ok', sh).textContent = okLabel(); const sc = $('#savecombo', sh); if (sc) sc.hidden = st.batch && !e; keepDraft(); };
     $('#smin', sh).onclick = ev => { const b = ev.target.closest('[data-amt]'); if (!b) return; st.time = $('#tm', sh).value || st.time; buildAmount(bid, eid, st, st.parts[+b.dataset.amt]); };
     $('#smbx', sh).onclick = ev => { const t = ev.target.closest('[data-bt]'), h = ev.target.closest('[data-sh]'); if (t) { st.batch = t.dataset.bt === '1'; redraw(); } if (h) { st.share = +h.dataset.sh; redraw(); } };
-    const fr = $('#smfresh', sh); if (fr) fr.onclick = () => { S.bDraft = null; save(); buildSheet(bid, eid); };
+    const fr = $('#smfresh', sh); if (fr) fr.onclick = sureFn(fr, () => { S.bDraft = null; save(); buildSheet(bid, eid); });
     $('#smname', sh).oninput = ev => { st.name = ev.target.value; keepDraft(); };
     const sl = $('#smlast', sh); if (sl) sl.onclick = () => { st.parts = lastParts(); sl.remove(); redraw(); };
     $('#tm', sh).onchange = ev => st.time = ev.target.value || st.time;
@@ -1759,7 +1771,7 @@ function buildSheet(bid, eid, draft) {
       S.log.push(ne); save(); closeSheet(); render(); if (st.combo) saveBuildCombo(ne, st.combo); else toast(`${B.name} added`, () => { S.log = S.log.filter(x => x.id !== ne.id); save(); render(); });
     };
     $('#savecombo', sh).onclick = () => { st.combo = ($('#smname', sh).value || '').trim() || true; $('#ok', sh).onclick(); st.combo = false; };
-    const d = $('#del', sh); if (d) d.onclick = () => { const i = S.log.indexOf(e), copy = e; S.log.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.log.splice(i, 0, copy); save(); render(); }); };
+    const d = $('#del', sh); if (d) d.onclick = sureFn(d, () => { const i = S.log.indexOf(e), copy = e; S.log.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.log.splice(i, 0, copy); save(); render(); }); });
   });
 }
 // a built meal you have often becomes one menu button with the added-up numbers
@@ -1799,7 +1811,7 @@ function buildAmount(bid, eid, st, p) {
       $('#kam', sh).onclick = ev => { const b = ev.target.closest('[data-kq]'); if (!b) return; const [l, v] = K[+b.dataset.kq]; a.mult = v / u.q; a.portion = l; a.est = false; $('#kam', sh).innerHTML = kc(); sum(); };
       sh.addEventListener('click', ev => { if (ev.target.closest('.more')) setTimeout(() => { $('#kam', sh).innerHTML = kc(); sum(); }, 0); }); }
     $('#ok', sh).onclick = () => { Object.assign(p, ingPart(f, a.mult, a.portion, p.slot)); if (a.est) p.est = true; buildSheet(bid, eid, st); };
-    $('#out', sh).onclick = () => { st.parts.splice(st.parts.indexOf(p), 1); buildSheet(bid, eid, st); };
+    { const sb = $('#out', sh); sb.onclick = sureFn(sb, () => { st.parts.splice(st.parts.indexOf(p), 1); buildSheet(bid, eid, st); }); }
   }, () => buildSheet(bid, eid, st));
 }
 function buildPick(bid, eid, st, slot) {
@@ -2050,7 +2062,7 @@ function partSheet(eid, i) {
     <button class="go" id="ok">Done</button><button class="go alt" id="out">Take it off</button>`, sh => {
     bindAmount(sh, f, a);
     $('#ok', sh).onclick = () => { Object.assign(p, { mult: a.mult, portion: a.portion, cal: f.cal * a.mult, pro: f.pro * a.mult, est: !!(f.est || a.est) }); ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (f[k] != null) p[k] = f[k] * a.mult; }); save(); render(); entrySheet(eid); };
-    $('#out', sh).onclick = () => { e.parts.splice(i, 1); save(); render(); entrySheet(eid); };
+    { const sb = $('#out', sh); sb.onclick = sureFn(sb, () => { e.parts.splice(i, 1); save(); render(); entrySheet(eid); }); }
   }, () => entrySheet(eid));
 }
 
@@ -2170,7 +2182,7 @@ function entrySheet(eid) {
     const sm = $('#savemenu', sh); if (sm) sm.onclick = () => { keep(); saveCombo(e); };
     const br = $('#brand', sh); if (br) br.onclick = () => { keep(); brandSheet(e.foodId, e.id); };
     $('#ok', sh).onclick = () => { keep(); closeSheet(); render(); toast('Saved'); };
-    $('#del', sh).onclick = () => { const i = S.log.indexOf(e); S.log.splice(i, 1); save(); closeSheet(); render(); toast(`Removed ${e.name}`, () => { S.log.splice(i, 0, e); save(); render(); }); };
+    { const dl = $('#del', sh); dl.onclick = sureFn(dl, () => { const i = S.log.indexOf(e); S.log.splice(i, 1); save(); closeSheet(); render(); toast(`Removed ${e.name}`, () => { S.log.splice(i, 0, e); save(); render(); }); }); }
   });
 }
 
@@ -2512,7 +2524,7 @@ function editTile(id) {
   if (!isBuild(f.kind)) return foodSheet(id);
   openSheet(`<h2>${esc(f.name)}</h2><p class="sub">This one builds a meal from its parts, so there are no numbers to edit.</p>
     <button class="go alt" id="rm">Take it off my menu</button><button class="go" id="cl">Done</button>`, sh => {
-    $('#rm', sh).onclick = () => { f.removed = true; save(); closeSheet(); render(); toast(`${f.name} is off your menu.`, () => { delete f.removed; save(); render(); }); };
+    { const sb = $('#rm', sh); sb.onclick = sureFn(sb, () => { f.removed = true; save(); closeSheet(); render(); toast(`${f.name} is off your menu.`, () => { delete f.removed; save(); render(); }); }); }
     $('#cl', sh).onclick = closeSheet; });
 }
 function helpSheet() {
@@ -2558,7 +2570,7 @@ function installSheet() {
 }
 function settingsSheet() {
   const tg = targetFor(todayStr()) || { cal: '', pro: '' };
-  openSheet(`<h2>Settings</h2><p class="sub">Your diary is saved only on this phone. Nothing is sent anywhere.</p>
+  openSheet(`<h2>Settings</h2>${ABOUT}<p class="sub">Your diary is saved only on this phone. Nothing is sent anywhere.</p>
     <button class="go alt" data-a="help" id="hlp" style="margin:0 0 16px">How this app works</button>
     <b>Your targets</b><p class="note">From your dietitian, or worked out with the helper below. A target is a minimum: going past it is a bonus. A change applies from today; past days keep the targets they had.</p>
     <div class="two"><div><label class="f" for="sc">Calories a day</label><input class="in" id="sc" inputmode="numeric" value="${tg.cal}"></div><div><label class="f" for="sp">Protein a day (g)</label><input class="in" id="sp" inputmode="decimal" value="${tg.pro}"></div></div>
@@ -2591,7 +2603,7 @@ function settingsSheet() {
     $('#ldb', sh).onclick = () => $('#ld', sh).click();
     $('#ld', sh).onchange = e => { if (e.target.files[0]) restore(e.target.files[0], $('#bmsg', sh)); };
     $('#sb', sh).onchange = e => { S.boostOff = !e.target.checked; save(); render(); };
-    const cs = $('#cs', sh); if (cs) cs.onclick = () => { clearSample(); closeSheet(); };
+    const cs = $('#cs', sh); if (cs) cs.onclick = sureFn(cs, () => { clearSample(); closeSheet(); });
     $('#wipe', sh).onclick = () => { $('#wipeask', sh).hidden = false; $('#wipe', sh).hidden = true; $('#wipeno', sh).focus(); };
     $('#wipeno', sh).onclick = () => { $('#wipeask', sh).hidden = true; $('#wipe', sh).hidden = false; };
     $('#wipeyes', sh).onclick = () => { S = blank(); save(); day = todayStr(); query = ''; tab = 'today'; draftOut = null; closeSheet(); render(); toast('Erased. Starting fresh.'); };
@@ -2733,6 +2745,7 @@ app.addEventListener('click', e => {
     const f = S.foods.find(g => !g.sample && g.name.toLowerCase() === x.name.toLowerCase()); if (!f) return; f.once = true; save(); return logSheet(f.id); }
   const a = e.target.closest('[data-a]'); if (!a) return;
   const act = a.dataset.a;
+  if (SURE.has(act) && !armSure(a)) return;
   if (act === 'prev') { day = addDays(day, -1); render(); }
   else if (act === 'clearQ') { query = ''; render(); const q = $('#q'); if (q) q.scrollIntoView({ block: 'center' }); }
   else if (act === 'addToday') { const q = $('#q'); if (q) { q.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => q.focus({ preventScroll: true }), 250); } }
