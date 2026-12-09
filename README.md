@@ -76,6 +76,8 @@ A plain web page: HTML and JavaScript, with no build step and no outside service
 - **A Canadian food list** (Health Canada's Canadian Nutrient File) alongside the USDA list.
 - **Photos** on foods, handy for meals people drop off.
 
-## Licence
+## Copyright
 
-*[To be chosen.]*
+© 2026 A. All rights reserved. No permission is given to copy, change or share this app or its code. See LICENSE.
+
+The Nunito font (nunito-LICENSE.txt) and ZXing barcode reader (zxing.min.js) keep their own open licences. Food numbers come from the USDA Standard Reference list, which is public domain.
