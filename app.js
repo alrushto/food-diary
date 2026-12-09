@@ -216,7 +216,9 @@ function render() {
   h += `<div class="mh mhe" style="margin-top:2px"><span role="heading" aria-level="2">My menu</span><button class="lk edb" data-a="editMenu" aria-pressed="${editMenu}">${editMenu ? 'Done' : 'Edit'}</button><small>${editMenu ? 'Tap a food to rename it, move it to another section, change its numbers or take it off your menu.' : 'Open a section, then tap a food to add it to today.'}</small></div>`;
   h += logAt() ? `<div class="banner" style="margin-bottom:6px"><span>Foods you add now go at <b>${time12(logAt())}</b>.</span><button data-a="whenNow">Back to now</button></div>`
     : `<button class="lk" data-a="when" style="font-size:calc(var(--u)*13.5);min-height:36px;padding:0 2px;color:var(--mut)">Adding something from earlier? Set the time first</button>`;
-  h += `<div class="srch">${icon.srch}<input id="q" type="search" placeholder="Search or add a food" value="${esc(query)}" autocomplete="off" aria-label="Search your foods or add a new one"></div><div id="results">${results()}</div>`;
+  // A, 2026-12-09: browsing comes first, then searching, then adding something new
+  h += `<div class="mn bfirst"><button class="tile add bf" data-a="browse">Browse foods<small>everyday foods with amounts, tick and add</small></button><button class="tile add bf" data-a="newFood">+ Something new<small>from a store, homemade, a plate you put together, or takeout</small></button></div>`;
+  h += `<div class="srch">${icon.srch}<input id="q" type="search" placeholder="Or search all foods" value="${esc(query)}" autocomplete="off" aria-label="Search your foods and the full food list"></div><div id="results">${results()}</div>`;
 
   const menu = menuFoods();
   if (!menu.some(f => !f.kind) && !S.log.length && !S.starterDone && !PRESET && LISTERR) h += `<section class="card"><b style="font-size:calc(var(--u)*17)">Start your menu</b><p class="note" style="margin:6px 0 8px">Your menu holds the foods you have often, so logging them is one tap. Pick a way to begin. You can add, change or remove foods any time.</p>
@@ -234,7 +236,6 @@ function render() {
     if (!showHead) return tiles;
     if (!open) return `<button class="gh" data-grp="${esc(g)}" aria-expanded="false"><span>${esc(g)} <small>${L.length}</small></span><span class="chev" aria-hidden="true">Open<span aria-hidden="true"> ⌄</span></span></button>`;
     return `<div class="grp"><button class="gh" data-grp="${esc(g)}" aria-expanded="true"><span>${esc(g)} <small>${L.length}</small></span><span class="chev">Close<span aria-hidden="true"> ⌃</span></span></button>${tiles}${L.length > 4 ? `<button class="gclose" data-grp="${esc(g)}">Close ${esc(g)}<span aria-hidden="true"> ⌃</span></button>` : ''}</div>`; }).join('');
-  h += `<div class="mn" style="margin-top:var(--gap)"><button class="tile add" data-a="newFood">+ Something new<small>store-bought, homemade or takeout</small></button><button class="tile add" data-a="browse">Browse food ideas<small>80+ common foods</small></button></div>`;
   h += '</section>';
 
   if (D.show.todaySoFar) {
@@ -519,14 +520,14 @@ function buildChooser() {
   });
 }
 function newChooser(name = '', group) {
-  openSheet(`<h2>Something new</h2><p class="sub">Where is it from? Pick the closest. You can change anything later.</p>
+  openSheet(`<h2>Something new</h2><p class="sub">Which is it most like? Pick the closest. You can change anything later.</p>
     <div class="doors">
-      <button class="door" id="nd-store"><b>From a store</b><small>Packaged or ready-made, like a Costco meal, mini pizzas or a new yogurt. Scan the barcode or copy the label.</small></button>
-      <button class="door" id="nd-home"><b>Homemade</b><small>A dish made in a batch and split into servings, like a casserole, muffins or soup. Add up the ingredients once.</small></button>
-      <button class="door" id="nd-guess"><b>Someone made it, or takeout</b><small>No label or recipe. Pick the closest match and a size.</small></button>
-      <button class="door" id="nd-build"><b>Build a meal</b><small>One plate put together each time, like a sandwich, smoothie or rice bowl. Pick the parts.</small></button>
+      <button class="door" id="nd-store"><b>It came with a label</b><small>Store-bought, like a Costco meal, mini pizzas or a new yogurt. Scan the barcode or copy the Nutrition Facts.</small></button>
+      <button class="door" id="nd-home"><b>I cooked a batch</b><small>Homemade and shared out over servings, like a casserole, soup or muffins. Add up the ingredients once, then it's one tap.</small></button>
+      <button class="door" id="nd-build"><b>I put a plate together</b><small>Made fresh each time from things you have, like a sandwich, smoothie or rice bowl. Tick the parts.</small></button>
+      <button class="door" id="nd-guess"><b>Someone else made it</b><small>Takeout, a restaurant, or a dish a friend dropped off. No label or recipe: pick the closest match and a size.</small></button>
     </div>
-    <div class="foot"><button class="lk" id="nd-num">Just the numbers</button><button class="lk" id="nd-full">Fill in every detail</button></div>`, sh => {
+    <div class="foot"><button class="lk" id="nd-num">I only know the calories</button><button class="lk" id="nd-full">Fill in every detail</button></div>`, sh => {
     $('#nd-store', sh).onclick = () => labelSheet({ name, group, ask: true });
     $('#nd-home', sh).onclick = () => recipeSheet(name);
     $('#nd-guess', sh).onclick = () => guessSheet(name, group);
@@ -971,6 +972,44 @@ async function addStarter(first) {
 // {u, name} = a USDA food under a plainer name (so the same food can sit in two places, like Greek yogurt as a topping).
 // {name, cal, pro, est} = an estimate built from USDA parts, labelled as an estimate on screen.
 const B85 = 'Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned';
+// A's own list, 2026-12-09: their usual foods, each with an amount you can picture. Plain USDA numbers unless marked estimate.
+const A_LIST = [
+  { u: 'Croissants, butter', name: 'Mini croissant', g: 'Breads and baking', label: '1 mini croissant', gr: 28 },
+  { name: 'Mango fruit cup', g: 'Fruit and vegetables', label: '1 cup (113 g)', cal: 80, pro: 0.5, fat: 0, sod: 10, est: true, tags: 'mango cup fruit snack', source: 'Estimate from typical mango fruit cups in juice or light syrup (about 70 to 90 cal a 113 g cup, almost no protein). Check your cup.' },
+  { u: 'Egg, whole, cooked, scrambled', name: 'Scrambled eggs', g: 'Protein', label: '2 eggs, scrambled', gr: 122, tags: 'egg breakfast' },
+  { u: 'Egg, whole, cooked, fried', name: 'Fried egg', g: 'Protein', label: '1 large egg', gr: 46, tags: 'egg breakfast' },
+  { u: 'Cheese, colby', name: 'Marble cheese', g: 'Cheese and dairy', label: '1 oz (a piece the size of your thumb)', gr: 28.4, est: true, tags: 'cheddar colby', source: 'USDA colby cheese, the closest match to marble (a mix of colby and cheddar)' },
+  { u: 'Cheese product, pasteurized process, American, vitamin D fortified', name: 'Cheese slice', g: 'Cheese and dairy', label: '1 slice (like Kraft Singles)', gr: 21, tags: 'singles processed' },
+  { u: 'Salami, dry or hard, pork, beef', name: 'Salami', g: 'Protein', label: '3 thin slices', gr: 29.4, tags: 'deli' },
+  { u: 'Kielbasa, fully cooked, grilled', name: 'Kielbasa', g: 'Protein', label: '3 oz (a piece about the size of your palm)', gr: 85, tags: 'sausage polish' },
+  { u: 'Pepperoni, beef and pork, sliced', name: 'Pepperoni slices', g: 'Protein', label: '10 slices (like on a pizza)', gr: 20, tags: 'deli' },
+  { name: 'Pepperellos', g: 'Snacks', label: '1 stick (25 g)', cal: 70, pro: 5, fat: 6, sod: 260, est: true, tags: 'pepperoni stick president\'s choice pepperettes', source: 'President\'s Choice Pepperellos Original, label values as listed on MyFoodDiary: 70 cal and 5 g protein per 25 g stick. Check your package.' },
+  { u: 'Turkey breast, sliced, prepackaged', name: 'Deli turkey', g: 'Protein', label: '3 slices', gr: 45, tags: 'sliced turkey breast sandwich' },
+  { u: 'Pork, cured, bacon, pre-sliced, cooked, pan-fried', name: 'Bacon', g: 'Protein', label: '2 slices, cooked', gr: 23, tags: 'breakfast' },
+  { u: 'Turkey, all classes, light meat, cooked, roasted', name: 'Turkey, roasted (white meat)', g: 'Protein', label: '3 oz (a palm-size piece)', gr: 85 },
+  { u: 'Pork, fresh, ground, cooked', name: 'Ground pork, cooked', g: 'Protein', label: '3 oz (a palm-size amount)', gr: 85 },
+  { u: 'Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, all grades, cooked, broiled', name: 'Steak (sirloin), cooked', g: 'Protein', label: '3 oz (a palm, or a deck of cards)', gr: 85, tags: 'beef' },
+  { u: 'Pork, fresh, loin, center loin (chops), bone-in, separable lean and fat, cooked, broiled', name: 'Pork chop, cooked', g: 'Protein', label: '1 chop', gr: 157 },
+  { u: 'Tomatoes, red, ripe, raw, year round average', name: 'Tomatoes', g: 'Fruit and vegetables', label: '½ cup cherry tomatoes (about 5)', gr: 75, tags: 'tomato' },
+  { u: 'Cucumber, with peel, raw', name: 'Cucumber', g: 'Fruit and vegetables', label: '½ cup slices (peel it if skins bother you)', gr: 52, tags: 'cucumbers' },
+  { u: 'Carrots, raw', name: 'Carrots, raw', g: 'Fruit and vegetables', label: '½ cup sticks', gr: 64, tags: 'carrot' },
+  { u: 'Avocados, raw, all commercial varieties', name: 'Avocado', g: 'Fruit and vegetables', label: '¼ avocado', gr: 50 },
+  { u: 'Sweet potato, cooked, baked in skin, flesh, without salt', name: 'Sweet potato, baked', g: 'Sides and staples', label: '1 medium (flesh only)', gr: 114, tags: 'sweet potatoes yam' },
+  { u: 'Potatoes, baked, flesh and skin, without salt', name: 'Baked potato', g: 'Sides and staples', label: '1 medium (about the size of a computer mouse)', gr: 173, tags: 'potatoes' },
+  { u: 'Broccoli, cooked, boiled, drained, without salt', name: 'Broccoli, cooked', g: 'Fruit and vegetables', label: '½ cup, cooked', gr: 78 },
+  { u: 'Cauliflower, cooked, boiled, drained, without salt', name: 'Cauliflower, cooked', g: 'Fruit and vegetables', label: '½ cup, cooked', gr: 62 },
+  { u: 'Peas, green, frozen, cooked, boiled, drained, without salt', name: 'Peas, cooked', g: 'Fruit and vegetables', label: '½ cup, cooked', gr: 80 },
+  { u: 'Spinach, cooked, boiled, drained, without salt', name: 'Spinach, cooked', g: 'Fruit and vegetables', label: '½ cup, cooked', gr: 90 },
+  { u: 'Mushrooms, white, cooked, boiled, drained, without salt', name: 'Mushrooms, cooked', g: 'Fruit and vegetables', label: '½ cup, cooked', gr: 78, tags: 'mushroom' },
+  { u: 'Cabbage, kimchi', name: 'Kimchi', g: 'Add-ons', label: '¼ cup', gr: 38 },
+  { u: 'Salad dressing, caesar dressing, regular', name: 'Caesar dressing', g: 'Add-ons', label: '1 tbsp', gr: 14.7, tags: 'ceasar salad' },
+  { name: 'Renée\'s cucumber and dill dressing', g: 'Add-ons', label: '2 tbsp', cal: 160, pro: 0.4, fat: 18, sod: 160, est: true, tags: 'renee renees dip dressing cucumber dill', source: 'Renée\'s Gourmet Cucumber & Dill, label values as listed on MyFoodDiary: 80 cal, 9 g fat and 80 mg sodium per 1 tbsp. Check your bottle.' },
+  { u: 'Soup, ramen noodle, any flavor, dry', name: 'Ramen (instant noodles)', g: 'Meals', label: '1 package, made with water', gr: 87, est: true, tags: 'noodles mr noodles', source: 'USDA dry ramen noodles with the flavour packet (81 g block plus 6 g packet)' },
+  { u: 'Macaroni and cheese, dry mix, prepared with 2% milk and 80% stick margarine from dry mix', name: 'Kraft Dinner', g: 'Meals', label: '1 cup, made as the box says', gr: 198, est: true, tags: 'kd mac macaroni cheese', source: 'USDA boxed macaroni and cheese made with 2% milk and margarine. Kraft Canada\'s own page lists 310 cal and 11 g protein per ¾ cup of dry mix (85 g) before milk and butter.' },
+  { u: 'Rice, white, long-grain, regular, enriched, cooked', name: 'Basmati rice, cooked', g: 'Sides and staples', label: '1 cup (a baseball)', gr: 158, est: true, tags: 'rice', source: 'USDA cooked long-grain white rice, the closest match to basmati' },
+  { u: 'Quinoa, cooked', name: 'Quinoa, cooked', g: 'Sides and staples', label: '½ cup (half a fist)', gr: 92.5 }];
+// search words for list foods whose USDA names don't use everyday words
+const XTAGS = { 'Tortillas, ready-to-bake or -fry, flour, refrigerated': 'wrap wraps', 'Bread, white, commercially prepared, toasted': 'toast', 'Bread, whole-wheat, commercially prepared, toasted': 'toast brown', 'Egg, whole, cooked, hard-boiled': 'boiled egg eggs', 'Fish, tuna, light, canned in water, drained solids': 'canned tuna', 'Mangos, raw': 'mango', 'Melons, cantaloupe, raw': 'melon', 'Ground turkey, cooked': 'turkey' };
 const STARTER_MORE = [
   { name: 'Shepherd\'s pie', g: 'Meals', label: '1 serving (about 1 cup)', cal: 313, pro: 20.1, fat: 14, sod: 561, pot: 703, est: true, source: 'Estimate built from USDA parts: 2 oz cooked lean ground beef, ½ cup mashed potato, ¼ cup mixed vegetables. Homemade versions vary.' },
   { name: 'Spaghetti and meatballs', g: 'Meals', label: '1 bowl (1 cup pasta, 4 meatballs, sauce)', cal: 475, pro: 19.8, fat: 20, sod: 1239, pot: 699, est: true, source: 'Estimate built from USDA parts: 1 cup cooked pasta, 4 frozen Italian meatballs, ½ cup marinara sauce.' },
@@ -982,7 +1021,7 @@ const STARTER_MORE = [
   ['Fish, tuna salad', 'Meals', '½ cup', 103], ['Beef stew, canned entree', 'Meals', '1 cup', 196], ['Restaurant, Chinese, fried rice, without meat', 'Meals', '1 cup', 137], ['Soup, chicken noodle, canned, prepared with equal volume water', 'Meals', '1 cup', 248],
   ['Pasta, cooked, enriched, with added salt', 'Sides and staples', '1 cup', 124], ['Potatoes, mashed, home-prepared, whole milk and margarine added', 'Sides and staples', '½ cup', 105], ['Potato salad, home-prepared', 'Sides and staples', '½ cup', 125],
   [B85, 'Protein', '3 oz (a palm-size amount)', 85], ['Ground turkey, cooked', 'Protein', '3 oz (a palm-size amount)', 85], ['Meatballs, frozen, Italian style', 'Protein', '3 meatballs', 56], ['Chicken, broilers or fryers, thigh, meat only, cooked, roasted', 'Protein', '1 thigh', 116],
-  { name: 'Farm Girl cereal', g: 'Breads and baking', label: '1 serving (see the box)', cal: 150, pro: 12, est: true, source: 'Protein from Costco Canada\'s listing (12 to 13 g a serving). Calories are a guess: check the box and change them on your menu.' },
+  { name: 'Farm Girl cereal', g: 'Breads and baking', label: '1 bowl (28 g, about ⅔ cup)', cal: 118, pro: 9, fat: 2, sod: 105, est: true, tags: 'cereal breakfast', source: 'Farm Girl Rainbow Hoops label as listed on Eat This Much: 118 cal and 9 g protein in 28 g. Flavours differ (Costco Canada lists 12 to 13 g protein a serving for some), so check your box and tap Change for my brand.' },
   ['Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame)', 'Breads and baking', '1 bagel', 99], ['English muffins, plain, enriched, with ca prop (includes sourdough)', 'Breads and baking', '1 muffin', 57], ['Tortillas, ready-to-bake or -fry, flour, refrigerated', 'Breads and baking', '1 tortilla', 48],
   ['Snacks, granola bars, soft, uncoated, plain', 'Snacks', '1 bar', 28], ['Snacks, trail mix, regular', 'Snacks', '¼ cup', 37.5], ['Nuts, mixed nuts, dry roasted, with peanuts, without salt added', 'Snacks', '1 oz (a small handful)', 28.4],
   ['Snacks, popcorn, oil-popped, microwave, regular flavor, no trans fat', 'Snacks', '3 cups popped', 33], ['Crackers, wheat, regular', 'Snacks', '8 crackers', 17], ['Ice creams, vanilla', 'Snacks', '½ cup', 66], ['Puddings, chocolate, ready-to-eat', 'Snacks', '1 snack cup (4 oz, about ½ cup)', 108],
@@ -1087,12 +1126,12 @@ const TAKE_SIZES = [{ name: 'a smaller portion (about ⅔)', mult: 0.67 }, { nam
 
 // one tidy shape for every idea, whatever kind it is
 function ideaItems() {
-  return STARTER.concat(STARTER_MORE, TAKEOUT).map((e, k) => {
+  return STARTER.concat(STARTER_MORE, A_LIST, TAKEOUT).map((e, k) => {
     if (Array.isArray(e)) { const [nm, g, label, gr] = e, i = LIST.foods.findIndex(x => x[0] === nm); if (i < 0) return null; const x = LIST.foods[i];
-      return { k, kind: 'list', i, g, label, gr, name: LISTP[i], cal: x[1] * gr / 100, pro: x[2] * gr / 100, own: S.foods.find(f => f.src === 'usda' && f.srcName === nm && !f.once && !f.removed) }; }
+      return { k, kind: 'list', i, g, label, gr, name: LISTP[i], tags: XTAGS[nm] || '', cal: x[1] * gr / 100, pro: x[2] * gr / 100, own: S.foods.find(f => f.src === 'usda' && f.srcName === nm && !f.once && !f.removed) }; }
     let o = { k, kind: 'own', g: e.g, label: e.label, name: e.name, est: !!e.est, tags: e.tags || '', portions: e.g === 'Takeout' ? TAKE_SIZES : [] };
     if (e.u) { const i = LIST.foods.findIndex(x => x[0] === e.u); if (i < 0) return null; const x = LIST.foods[i];
-      Object.assign(o, { cal: x[1] * e.gr / 100, pro: x[2] * e.gr / 100, source: `USDA food list, listed there as "${e.u}"` });
+      Object.assign(o, { cal: x[1] * e.gr / 100, pro: x[2] * e.gr / 100, source: e.source ? `${e.source}, listed there as "${e.u}"` : `USDA food list, listed there as "${e.u}"` });
       ['fat', 'sod', 'pot', 'mg'].forEach((n, j) => { if (x[3 + j] != null) o[n] = x[3 + j] * e.gr / 100; }); }
     else Object.assign(o, { cal: e.cal, pro: e.pro, fat: e.fat, sod: e.sod, pot: e.pot, source: e.source });
     o.own = S.foods.find(f => !f.sample && f.name.toLowerCase() === o.name.toLowerCase() && !f.once && !f.removed);
@@ -1114,18 +1153,29 @@ async function browseSheet() {
   let showTake = false;
   const BORDER = GROUPS.filter(g => g !== 'Takeout').concat('Takeout'), gName = g => g === 'Add-ons' ? 'Add-ons and toppings' : g;
   const jump = () => `<div class="chips bzj">${BORDER.filter(g => items.some(x => x.g === g)).map(g => `<button class="chip" data-jump="${esc(g)}">${esc(gName(g))}</button>`).join('')}</div>`;
-  const draw = () => BORDER.filter(g => items.some(x => x.g === g)).map(g => (g === 'Takeout' && !showTake)
+  let bq = '';
+  const qw = () => bq.toLowerCase().split(/[\s,]+/).filter(x => x && !STOP.has(x)).map(stem).filter(Boolean);
+  const hits = x => { const w = qw(); if (!w.length) return true; const hay = (x.name + ' ' + (x.tags || '') + ' ' + x.g).toLowerCase().split(/[^a-z']+/).map(stem); return w.every(t => hay.some(h => h === t || (t.length > 2 && h.startsWith(t)))); };
+  const bzRow = x => `<button class="row bz" data-bi="${x.k}" ${x.own ? 'disabled' : ''} aria-pressed="${!!x.own || pick.has(x.k)}"><span>${x.bang ? '<span class="bolt" title="Big boost for calories or protein">⚡</span> ' : ''}${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
+  const drawQ = () => { const L = items.filter(hits);
+    return (L.length ? `<p class="note" style="margin:8px 2px 4px">${L.length} ${L.length === 1 ? 'match' : 'matches'}</p>` + L.map(bzRow).join('') : `<p class="empty" style="margin:10px 2px">No "${esc(bq)}" in Browse yet.</p>`)
+      + `<div class="nf"><b>Not what you need?</b><button class="go alt" data-bzall="1">Search the full food list for "${esc(bq)}"</button><button class="go alt" data-bznew="1">+ Add "${esc(bq)}" as something new</button></div>`; };
+  const draw = () => bq.trim() ? drawQ() : BORDER.filter(g => items.some(x => x.g === g)).map(g => (g === 'Takeout' && !showTake)
     ? `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:16px 2px 4px">Takeout<small>for when you order in</small></div><button class="go alt" data-showtake="1">Show ${items.filter(x => x.g === g).length} takeout dishes</button>`
-    : `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:12px 2px 4px">${esc(gName(g))}</div>` + items.filter(x => x.g === g).map(x =>
-    `<button class="row bz" data-bi="${x.k}" ${x.own ? 'disabled' : ''} aria-pressed="${!!x.own || pick.has(x.k)}"><span>${x.bang ? '<span class="bolt" title="Big boost for calories or protein">⚡</span> ' : ''}${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')).join('');
-  openSheet(`<h2>Food ideas</h2><p class="sub">Tick foods, then add them to today and your menu, or just your menu. ⚡ marks the biggest boosts for calories or protein. Numbers are from the USDA food list. Ones marked "estimate" are built from USDA parts, so check them against your own portions.</p>
-    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? `<button class="go alt" id="bzst" style="margin:0 0 8px">Add the ${STARTER.length} everyday foods</button>` : ''}${jump()}<div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzt" disabled>Tick foods to add</button><button class="go alt" id="bzok" hidden style="margin-top:8px">Just put them on my menu</button></div>`, sh => {
+    : `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:12px 2px 4px">${esc(gName(g))}</div>` + items.filter(x => x.g === g).map(bzRow).join('')).join('')
+    + `<div class="nf"><b>Not in the list?</b><button class="go alt" data-bzall="1">Search the full food list</button><button class="go alt" data-bznew="1">+ Something new</button></div>`;
+  openSheet(`<h2>Browse foods</h2><p class="sub">Tick foods, then add them to today and your menu, or just your menu. ⚡ marks the biggest boosts for calories or protein. Ones marked "estimate" are close guesses: tap "Change for my brand" later to match your package.</p>
+    <div class="srch">${icon.srch}<input id="bzq" type="search" placeholder="Find in Browse, like eggs or ham" autocomplete="off" aria-label="Find a food in Browse"></div>
+    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? `<button class="go alt" id="bzst" style="margin:0 0 8px">Add the ${STARTER.length} everyday foods</button>` : ''}<div id="bzj">${jump()}</div><div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzt" disabled>Tick foods to add</button><button class="go alt" id="bzok" hidden style="margin-top:8px">Just put them on my menu</button></div>`, sh => {
     const bst = $('#bzst', sh); if (bst) bst.onclick = () => addStarter();
     // A, 2026-12-08: adding to the menu from here can add to today at the same time
     const btn = $('#bzok', sh), bt = $('#bzt', sh), dw = day === todayStr() ? 'today' : shortDate(day);
     const upd = () => { bt.disabled = !pick.size; bt.textContent = pick.size ? `Add ${pick.size === 1 ? 'it' : pick.size} to ${dw} + my menu` : 'Tick foods to add'; btn.hidden = !pick.size; btn.textContent = pick.size === 1 ? 'Just put it on my menu' : `Just put ${pick.size} on my menu`; };
     sh.querySelectorAll('[data-jump]').forEach(j => j.onclick = () => { if (j.dataset.jump === 'Takeout' && !showTake) { showTake = true; $('#bzl', sh).innerHTML = draw(); } const t = $('#bz-' + j.dataset.jump.replace(/\W/g, ''), sh); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-    $('#bzl', sh).onclick = ev => { if (ev.target.closest('[data-showtake]')) { showTake = true; $('#bzl', sh).innerHTML = draw(); return; } const b = ev.target.closest('[data-bi]'); if (!b || b.disabled) return; const k = +b.dataset.bi; pick.has(k) ? pick.delete(k) : pick.add(k); b.setAttribute('aria-pressed', pick.has(k)); upd(); };
+    $('#bzq', sh).oninput = ev => { bq = ev.target.value; $('#bzj', sh).hidden = !!bq.trim(); const st0 = $('#bzst', sh); if (st0) st0.hidden = !!bq.trim(); $('#bzl', sh).innerHTML = draw(); };
+    $('#bzl', sh).onclick = ev => { if (ev.target.closest('[data-showtake]')) { showTake = true; $('#bzl', sh).innerHTML = draw(); return; }
+      if (ev.target.closest('[data-bzall]')) { closeSheet(true); tab = 'today'; query = bq.trim(); render(); const q = $('#q'); if (q) { q.scrollIntoView({ block: 'start' }); q.focus({ preventScroll: true }); } return; }
+      if (ev.target.closest('[data-bznew]')) return newChooser(bq.trim()); const b = ev.target.closest('[data-bi]'); if (!b || b.disabled) return; const k = +b.dataset.bi; pick.has(k) ? pick.delete(k) : pick.add(k); b.setAttribute('aria-pressed', pick.has(k)); upd(); };
     btn.onclick = () => { items.filter(x => pick.has(x.k)).forEach(addIdea);
       S.starterDone = true; save(); closeSheet(); render(); toast(`${pick.size} foods added to your menu`); };
     // one food: pick how much next. Several: each goes on at its usual amount, changeable from the list
@@ -2437,9 +2487,9 @@ function helpSheet() {
     <h3>Bought a different brand?</h3><p>Yogurt, cottage cheese and similar foods change from brand to brand. Keep one "my usual" version of each. When you switch, open the food and tap <b>Change for my brand</b>, then copy the label. Days already logged keep their old numbers.</p>
     <h3>Need a quick boost?</h3><p>When you're behind for the time of day, a few quick snack ideas show under your menu, each worked out for a normal snack size. Tap one to add it. <b>All snack ideas</b> lists them all, and you can stop any you don't like from being suggested.</p>
     <h3>Having the same again?</h3><p>Under <b>Today so far</b>, tap <b>Same as yesterday</b> and tick what you're having again. Or open any food from an earlier day and tap <b>Have it again today</b>.</p>
-    <h3>Change your menu</h3><p>Tap <b>Edit</b> next to My menu. Then tap a food to rename it, move it to another section, fix its numbers or take it off your menu. Tap <b>Done</b> when you're finished. <b>Browse food ideas</b> has 80+ common foods to add.</p>
+    <h3>Change your menu</h3><p>Tap <b>Edit</b> next to My menu. Then tap a food to rename it, move it to another section, fix its numbers or take it off your menu. Tap <b>Done</b> when you're finished. <b>Browse foods</b> has 100+ everyday foods to tick and add, with a search box at the top.</p>
     <h3>See how you're doing</h3><p>The bars at the top fill as you eat. Gold means you reached the target. The <b>Week</b> tab shows each day; tap a day for everything you had and a note about how it went.</p>
-    <h3>Something new</h3><p>Tap <b>+ Something new</b> under your menu and pick where it's from. <b>From a store</b>: scan the barcode (the numbers come from Open Food Facts, a free list of packaged foods, and you check them against the label) or copy the Nutrition Facts box, then say how much you had (like ½ of the package) and whether to keep it: just today, for a few days (leftovers), or on your menu. <b>Homemade</b>: add up the ingredients for the whole batch once. You can search them one by one, or paste the ingredient list from a recipe and check the matches. <b>Someone made it, or takeout</b>: pick the closest match and a size. Only know the numbers? <b>Just the numbers</b> takes calories and protein.</p>
+    <h3>Something new</h3><p>Tap <b>+ Something new</b> next to Browse foods and pick the closest. <b>It came with a label</b>: scan the barcode (the numbers come from Open Food Facts, a free list of packaged foods, and you check them against the label) or copy the Nutrition Facts box, then say how much you had and whether to keep it. <b>I cooked a batch</b>: add up the ingredients once, by searching or pasting the recipe's list; later, <b>Change the ingredients</b> fixes a forgotten one. <b>I put a plate together</b>: tick the parts each time, like a sandwich or smoothie. <b>Someone else made it</b>: pick the closest match and a size. Only know the calories? <b>I only know the calories</b> takes calories and protein.</p>
     <h3>Where did that come from?</h3><p>Tap the calories or protein bar to see which foods gave you the most today. On a day's page, tap fat, sodium, potassium or magnesium for the same.</p>
     <h3>Catching up later</h3><p>Logging at the end of the day? Tap <b>Adding something from earlier?</b> above the search box and pick a time, like Lunch. Everything you add next goes at that time until you tap <b>Back to now</b>.</p>
     <h3>Targets</h3><p>Use your dietitian's numbers if you have them. If not, <b>Help me work out my targets</b> in Settings gives an estimate from your age, height, weight, activity and goal. Both targets are a minimum to reach.</p>
