@@ -429,20 +429,23 @@ const trendWords = tr => { const c = tr.change, wk = Math.round(tr.days / 7); co
 function weightCard() {
   const W = weightsSorted(), last = W[W.length - 1], tr = weightTrend(28);
   const due = !last || last.date <= addDays(todayStr(), -7);
-  return `<section class="card wtc"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><b>Weight</b><small class="note" style="display:block;margin:0">${last ? `${wShow(last.kg)} on ${esc(shortDate(last.date))}${tr ? '. ' + esc(trendWords(tr)) : ''}` : 'Once a week is plenty. Same time of day, same scale.'}</small></span>
+  return `<section class="card wtc"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><b>Weight</b><small class="note" style="display:block;margin:0">${last ? `${wShow(last.kg)} on ${esc(shortDate(last.date))}${last.time ? ` at ${time12(last.time)}` : ''}${tr ? '. ' + esc(trendWords(tr)) : ''}` : 'Once a week is plenty. Same time of day, same scale.'}</small></span>
     <button class="go ${due ? '' : 'alt'}" data-a="weight" style="width:auto;margin:0;padding:0 16px;min-height:44px">${due ? 'Log my weight' : 'Add or change'}</button></div></section>`;
 }
-function weightSheet() {
-  const W = weightsSorted().reverse();
-  openSheet(`<h2>Log my weight</h2><p class="sub">Once a week is enough. Weigh yourself at the same time of day, like first thing in the morning, so the trend is fair. It stays on this phone.</p>
+// K1 (A, 2026-12-09): one weight a day, with the time it was taken; a new one that day replaces the earlier one
+function weightSheet(date) {
+  const W = weightsSorted().reverse(), d0 = date || todayStr(), w0 = (S.weights || []).find(w => w.date === d0), isT = d0 === todayStr();
+  openSheet(`<h2>Log my weight</h2><p class="sub">Once a week is plenty, and one a day at most. The same time of day gives the fairest trend, like first thing in the morning; the time is saved too, so it's clear when it wasn't. It stays on this phone.</p>
+    ${w0 ? `<p class="note" role="status" style="margin:0 0 6px;color:var(--ink)">Already logged for ${isT ? 'today' : esc(shortDate(d0))}: ${wShow(w0.kg)}${w0.time ? ` at ${time12(w0.time)}` : ''}. Saving replaces it.</p>` : ''}
     <div class="two"><div><label class="f" for="wv">Weight</label><input class="in" id="wv" inputmode="decimal" placeholder="${wUnit() === 'lb' ? 'e.g. 150' : 'e.g. 68.5'}"></div><div><label class="f">Unit</label><div class="seg" id="wu"><button data-u="kg" aria-pressed="${wUnit() === 'kg'}">kg</button><button data-u="lb" aria-pressed="${wUnit() === 'lb'}">lb</button></div></div></div>
-    <label class="f" for="wd">Date</label><input class="in" id="wd" type="date" value="${todayStr()}" max="${todayStr()}">
+    <div class="two"><div><label class="f" for="wd">Date</label><input class="in" id="wd" type="date" value="${d0}" max="${todayStr()}"></div><div><label class="f" for="wt">Time</label><input class="in" id="wt" type="time" value="${w0 && w0.time ? w0.time : isT ? nowTime() : ''}"></div></div>
     <p class="err" id="werr" role="alert"></p><button class="go" id="wok">Save</button>
-    ${W.length ? `<label class="f" style="margin-top:18px">Earlier</label><div class="ls">${W.slice(0, 12).map(w => `<div class="row"><span>${esc(shortDate(w.date))}</span><span class="n" style="display:flex;align-items:center;gap:6px">${wShow(w.kg)}<button class="ic" data-wx="${w.id}" aria-label="Remove ${esc(shortDate(w.date))}">×</button></span></div>`).join('')}</div>` : ''}`, sh => {
+    ${W.length ? `<label class="f" style="margin-top:18px">Earlier</label><div class="ls">${W.slice(0, 12).map(w => `<div class="row"><span>${esc(shortDate(w.date))}${w.time ? `<small>${time12(w.time)}</small>` : ''}</span><span class="n" style="display:flex;align-items:center;gap:6px">${wShow(w.kg)}<button class="ic" data-wx="${w.id}" aria-label="Remove ${esc(shortDate(w.date))}">×</button></span></div>`).join('')}</div>` : ''}`, sh => {
     $('#wu', sh).onclick = ev => { const b = ev.target.closest('[data-u]'); if (!b) return; S.wUnit = b.dataset.u; save(); sh.querySelectorAll('[data-u]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#wv', sh).placeholder = wUnit() === 'lb' ? 'e.g. 150' : 'e.g. 68.5'; };
     $('#wok', sh).onclick = () => { const v = num($('#wv', sh).value), d = $('#wd', sh).value || todayStr(), kg = wUnit() === 'lb' ? v / 2.20462 : v;
       if (!(kg > 20 && kg < 400)) { $('#werr', sh).textContent = `Type your weight in ${wUnit()}, like ${wUnit() === 'lb' ? '150' : '68.5'}.`; return; }
-      S.weights = (S.weights || []).filter(w => w.date !== d); S.weights.push({ id: uid(), date: d, kg: Math.round(kg * 100) / 100 }); save(); closeSheet(); render(); toast(`Saved ${wShow(kg)}`); };
+      const tm = $('#wt', sh).value || null, had = (S.weights || []).some(w => w.date === d);
+      S.weights = (S.weights || []).filter(w => w.date !== d); S.weights.push({ id: uid(), date: d, kg: Math.round(kg * 100) / 100, ...(tm ? { time: tm } : {}) }); save(); closeSheet(); render(); toast(`Saved ${wShow(kg)}${tm ? ` at ${time12(tm)}` : ''}${had ? ', in place of the earlier one' : ''}`); };
     sh.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { S.weights = S.weights.filter(w => w.id !== b.dataset.wx); save(); render(); weightSheet(); });
   });
 }
@@ -788,6 +791,8 @@ function renderDay() {
     <h1>${esc(d === todayStr() ? 'Today' : parseD(d).toLocaleDateString('en-CA', { weekday: 'long' }))}<span class="d">${esc(parseD(d).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' }))}</span></h1>
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>`;
   if (tg) h += `<section class="card">${bars(t, tg)}</section>`;
+  { const w = (S.weights || []).find(x => x.date === d);
+    if (trackOn('weight') || w) h += `<section class="card wtc"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><b>Weight</b><small class="note" style="display:block;margin:0">${w ? `${wShow(w.kg)}${w.time ? ` at ${time12(w.time)}` : ''}` : 'Not logged this day. Optional.'}</small></span><button class="go alt" data-a="weightDay" data-d="${d}" style="width:auto;margin:0;padding:0 16px;min-height:44px">${w ? 'Change' : 'Log my weight'}</button></div></section>`; }
   const dks = drinksOn(d).slice().reverse();
   const drow = x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`;
   const orow = o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}<small>${outBits(o)}${o.note ? ' · ' + esc(o.note) : ''}</small></span><span class="n">${o.score}/10</span></button>`;
@@ -2747,6 +2752,7 @@ app.addEventListener('click', e => {
   else if (act === 'boostEdit') boostSheet();
   else if (act === 'again') againSheet();
   else if (act === 'weight') weightSheet();
+  else if (act === 'weightDay') weightSheet(a.dataset.d);
   else if (act === 'weightOn') { S.track = S.track || {}; S.track.weight = true; save(); render(); weightSheet(); }
   else if (act === 'weightNo') { S.weightAsked = true; save(); render(); }
   else if (act === 'summary') { patView = 'summary'; render(); window.scrollTo(0, 0); }
