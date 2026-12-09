@@ -217,7 +217,7 @@ function render() {
   h += logAt() ? `<div class="banner" style="margin-bottom:6px"><span>Foods you add now go at <b>${time12(logAt())}</b>.</span><button data-a="whenNow">Back to now</button></div>`
     : `<button class="lk" data-a="when" style="font-size:calc(var(--u)*13.5);min-height:36px;padding:0 2px;color:var(--mut)">Adding something from earlier? Set the time first</button>`;
   // A, 2026-12-09: browsing comes first, then searching, then adding something new
-  h += `<div class="mn bfirst"><button class="tile add bf" data-a="browse">Browse foods<small>everyday foods with amounts, tick and add</small></button><button class="tile add bf" data-a="newFood">+ Something new<small>from a store, homemade, a plate you put together, or takeout</small></button></div>`;
+  h += `<div class="mn bfirst"><button class="tile add bf" data-a="browse">Browse foods<small>everyday foods with amounts, tick and add</small></button><button class="tile add bf" data-a="newFood">+ Something new<small>from a store, homemade, built from ingredients, or takeout</small></button></div>`;
   h += `<div class="srch">${icon.srch}<input id="q" type="search" placeholder="Or search all foods" value="${esc(query)}" autocomplete="off" aria-label="Search your foods and the full food list"></div><div id="results">${results()}</div>`;
 
   const menu = menuFoods();
@@ -524,7 +524,7 @@ function newChooser(name = '', group) {
     <div class="doors">
       <button class="door" id="nd-store"><b>It came with a label</b><small>Store-bought, like a Costco meal, mini pizzas or a new yogurt. Scan the barcode or copy the Nutrition Facts.</small></button>
       <button class="door" id="nd-home"><b>I cooked a batch</b><small>Homemade and shared out over servings, like a casserole, soup or muffins. Add up the ingredients once, then it's one tap.</small></button>
-      <button class="door" id="nd-build"><b>I put a plate together</b><small>Made fresh each time from things you have, like a sandwich, smoothie or rice bowl. Tick the parts.</small></button>
+      <button class="door" id="nd-build"><b>Build a meal or snack</b><small>Put together from ingredients this time, like a smoothie, sandwich, rice bowl, pasta dish or salad. Tick what went in.</small></button>
       <button class="door" id="nd-guess"><b>Someone else made it</b><small>Takeout, a restaurant, or a dish a friend dropped off. No label or recipe: pick the closest match and a size.</small></button>
     </div>
     <div class="foot"><button class="lk" id="nd-num">I only know the calories</button><button class="lk" id="nd-full">Fill in every detail</button></div>`, sh => {
@@ -1199,8 +1199,9 @@ async function shareMenu(msg) {
 /* ---------- Output tab: each emptying, consistency in words (stored as 1 watery to 10 formed). Separate from the diary. ---------- */
 const FULL = ['¼ full', '½ full', '¾ full', 'Full'], FEEL = ['Good', 'Okay', 'Not great'];
 // consistency in plain words; each word also stands for a spot on the 1 to 10 scale, so older entries and patterns still line up
-const CONS = [['Watery', 2], ['Loose, like apple sauce', 4], ['Thick, like toothpaste', 7], ['Formed', 9]];
-const consOf = s => !s ? '' : s <= 2 ? 'Watery' : s <= 5 ? 'Loose, like apple sauce' : s <= 8 ? 'Thick, like toothpaste' : 'Formed';
+// words match NHS stoma leaflets ("like porridge or toothpaste" is the usual ileostomy output; watery is the one to watch). Scores unchanged so older entries line up
+const CONS = [['Watery', 2], ['Loose, like thin porridge', 4], ['Thick, like porridge or toothpaste', 7], ['Formed', 9]];
+const consOf = s => !s ? '' : s <= 2 ? 'Watery' : s <= 5 ? 'Loose, like thin porridge' : s <= 8 ? 'Thick, like porridge or toothpaste' : 'Formed';
 const WHY = ['It was full or needed to', 'Just convenient'];
 // the day's measured output: total mL from the emptyings that have an amount, and how many of the day's emptyings that covers
 const outMl = d => { const L = (S.outputs || []).filter(o => o.date === d), M = L.filter(o => o.ml > 0); return { ml: M.reduce((a, o) => a + o.ml, 0), n: M.length, all: L.length }; };
@@ -1215,7 +1216,7 @@ function outputForm(o, p = '') {
     <label class="f">Why you emptied (optional)</label><div class="chips" id="${p}owy">${WHY.map(x => `<button class="chip" data-wy="${x}" aria-pressed="${o.why === x}">${x}</button>`).join('')}</div>
     <label class="f" for="${p}otm">Time</label><input class="in" id="${p}otm" type="time" value="${esc(o.time)}">
     <details class="more" ${o.full || o.feel || o.note || o.ml ? 'open' : ''}><summary>More details (optional)</summary>
-      <label class="f">How full was the bag</label><div class="chips" id="${p}ofl">${FULL.map(x => `<button class="chip" data-fl="${x}" aria-pressed="${o.full === x}">${x}</button>`).join('')}</div>
+      <label class="f">How full was the bag</label><div class="chips" id="${p}ofl">${FULL.map(x => `<button class="chip" data-fl="${x}" aria-pressed="${o.full === x}">${x}</button>`).join('')}</div><p class="note" style="margin:4px 2px 0">Stoma nurses usually suggest emptying at about half full, to prevent leaks (<a href="https://chelwest.nhs.uk/your-visit/patient-leaflets/medicine-services/discharge-information-for-ileostomy-patients" target="_blank" rel="noopener">Chelsea and Westminster NHS</a>).</p>
       <label class="f" for="${p}oml">Amount in mL, if you measure</label><input class="in" id="${p}oml" inputmode="numeric" value="${o.ml || ''}" placeholder="Leave empty if you don't">
       <label class="f">How you felt</label><div class="chips" id="${p}ofe">${FEEL.map(x => `<button class="chip" data-fe="${x}" aria-pressed="${o.feel === x}">${x}</button>`).join('')}</div>
       <label class="f" for="${p}ont">Note</label><input class="in" id="${p}ont" value="${esc(o.note || '')}" placeholder="Anything worth remembering">
@@ -1267,7 +1268,7 @@ async function exportForAnalysis(msg) {
   const data = {
     app: 'food-diary', kind: 'analysis-export', saved: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     covers: days.length ? { from: days[0], to: days[days.length - 1] } : null,
-    readMe: 'Food diary export for pattern-finding. diary.log: each food eaten (date, time, name, portion, cal, pro in g, fat in g, sod and pot in mg, est = estimate, notes, parts = things added to it). diary.outputs: each ileostomy emptying (date, time, score 1 watery to 10 formed, shown in the app as words: 1-2 Watery, 3-5 Loose like apple sauce, 6-8 Thick like toothpaste, 9-10 Formed; why = full or needed, or just convenient; full; ml when measured; feel; note). diary.dayMark: days the person marked skip (did not track it all) or odd (fasting or unusual day); leave these days out of patterns and averages. diary.targets: daily calorie and protein minimums from the dietitian, each from a date. diary.drinks: each drink (date, time, type, name, ml, count of sachets, and cal, pro, sod, pot when known). diary.drinkTypes: the drink buttons and where their numbers came from. Drinks with calories, like milk or juice, are logged as foods instead. diary.dayNotes: a short personal note about how each day went, by date. Numbers are estimates unless marked otherwise; foods carry a source note.',
+    readMe: 'Food diary export for pattern-finding. diary.log: each food eaten (date, time, name, portion, cal, pro in g, fat in g, sod and pot in mg, est = estimate, notes, parts = things added to it). diary.outputs: each ileostomy emptying (date, time, score 1 watery to 10 formed, shown in the app as words: 1-2 Watery, 3-5 Loose like thin porridge, 6-8 Thick like porridge or toothpaste, 9-10 Formed; why = full or needed, or just convenient; full; ml when measured; feel; note). diary.dayMark: days the person marked skip (did not track it all) or odd (fasting or unusual day); leave these days out of patterns and averages. diary.targets: daily calorie and protein minimums from the dietitian, each from a date. diary.drinks: each drink (date, time, type, name, ml, count of sachets, and cal, pro, sod, pot when known). diary.drinkTypes: the drink buttons and where their numbers came from. Drinks with calories, like milk or juice, are logged as foods instead. diary.dayNotes: a short personal note about how each day went, by date. Numbers are estimates unless marked otherwise; foods carry a source note.',
     diary: S
   };
   const name = `food-diary-for-analysis-${todayStr()}.json`, file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
@@ -2401,21 +2402,31 @@ function saveCombo(e) {
   setTimeout(() => foodSheet(nf.id), 400);
 }
 
-function addInSheet(g, q) {
-  openSheet(`<h2>Add to ${esc(g)}</h2><p class="sub">Find a food. Next you can add it to today, keep it on your menu in ${esc(g)}, or both.</p>
-    <div class="srch">${icon.srch}<input id="iq" type="search" placeholder="Search, like brie or cottage cheese" autocomplete="off" aria-label="Search for a food to add to ${esc(g)}" value="${esc(q || '')}"></div>
+// A, 2026-12-09: a section's "+ Add to" starts with that section's Browse foods in plain words; the full food list is one tap further
+function browseMatch(x, q) { const w = q.toLowerCase().split(/[\s,]+/).filter(t => t && !STOP.has(t)).map(stem).filter(Boolean); if (!w.length) return true;
+  const hay = (x.name + ' ' + (x.tags || '') + ' ' + x.g).toLowerCase().split(/[^a-z']+/).map(stem); return w.every(t => hay.some(h => h === t || (t.length > 2 && h.startsWith(t)))); }
+async function addInSheet(g, q) {
+  if (!LIST) await loadList();
+  let full = false;
+  openSheet(`<h2>Add to ${esc(g)}</h2><p class="sub">Tap a food. Next you can add it to today, keep it on your menu in ${esc(g)}, or both.</p>
+    <div class="srch">${icon.srch}<input id="iq" type="search" placeholder="Find a food, like ${g === 'Fruit and vegetables' ? 'peas or mango' : g === 'Protein' ? 'ham or eggs' : 'cheese or toast'}" autocomplete="off" aria-label="Find a food to add to ${esc(g)}" value="${esc(q || '')}"></div>
     <div id="ires"></div>`, sh => {
     // A1: the pick opens with "Add to today + my menu", "Add to today only", or "Only put it on my menu"
     const put = f => { if (!f) return; save(); logSheet(f.id, { group: g, menuOnly: true }); };
-    const draw = () => { const v = $('#iq', sh).value.trim().toLowerCase(); if (!v) { $('#ires', sh).innerHTML = ''; return; }
-      const ids = ideaSearch(v).full.slice(0, 3), lh = LIST ? searchList(v, 10) : [];
-      $('#ires', sh).innerHTML = `<div class="res">${ids.map(x => `<button class="row" data-ii="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')}
-        ${LIST ? lh.map(i => `<button class="row" data-il="${i}"><span>${esc(LISTP[i])}<small>Food list · ${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}
-        <button class="row" data-inew="1"><span>Not here? Add "${esc($('#iq', sh).value.trim())}" as a new food<small>Type in its numbers, from the label</small></span></button></div>`;
-      sh.querySelectorAll('[data-ii]').forEach(b => b.onclick = () => { const x = ideaItems().find(y => y.k === +b.dataset.ii); if (!x) return; const was = !!x.own; addIdea(x); const f = S.foods.find(z => z.name.toLowerCase() === x.name.toLowerCase()); if (f && !was) f.once = true; put(f); });
+    const row = x => `<button class="row" data-ii="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
+    const draw = () => { const v = $('#iq', sh).value.trim(), items = LIST ? ideaItems() : [];
+      const here = items.filter(x => x.g === g && browseMatch(x, v)), other = v ? items.filter(x => x.g !== g && x.g !== 'Takeout' && browseMatch(x, v)).slice(0, 6) : [];
+      const lh = full && v && LIST ? searchList(v.toLowerCase(), 12) : [];
+      $('#ires', sh).innerHTML = `<div class="res">
+        ${here.length ? `<div class="mh" style="margin:6px 2px 0"><span role="heading" aria-level="2">${v ? 'In ' + esc(g) : esc(g) + ' in Browse'}</span><small>plain everyday amounts</small></div>${here.map(row).join('')}` : v ? `<p class="note" style="margin:8px 2px">No "${esc(v)}" in ${esc(g)} yet.</p>` : ''}
+        ${other.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Elsewhere in Browse</span></div>${other.map(row).join('')}` : ''}
+        ${lh.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Full food list</span><small>USDA</small></div>${lh.map(i => `<button class="row" data-il="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('')}` : ''}
+        </div><div class="nf"><b>Not what you need?</b>${v && !full ? `<button class="go alt" id="ifull">Search the full food list for "${esc(v)}"</button>` : !v ? '<p class="note" style="margin:0">Type above to search, or:</p>' : ''}<button class="go alt" data-inew="1">+ Something new${v ? `: "${esc(v)}"` : ''}</button></div>`;
+      sh.querySelectorAll('[data-ii]').forEach(b => b.onclick = () => { const x = ideaItems().find(y => y.k === +b.dataset.ii); if (!x) return; if (x.own) return put(x.own); const was = false; const f0 = addIdea(x); const f = f0 || S.foods.find(z => z.name.toLowerCase() === x.name.toLowerCase()); if (f && !was) f.once = true; put(f); });
       sh.querySelectorAll('[data-il]').forEach(b => b.onclick = () => put(ensureListFood(+b.dataset.il)));
+      const fb = $('#ifull', sh); if (fb) fb.onclick = () => { full = true; draw(); };
       sh.querySelector('[data-inew]').onclick = () => newChooser($('#iq', sh).value.trim(), g); };
-    $('#iq', sh).oninput = draw; if (!LIST) loadList().then(draw); draw();
+    $('#iq', sh).oninput = () => { full = false; draw(); }; draw();
   });
 }
 function foodSheet(id, presetName, presetGroup) {
@@ -2489,7 +2500,7 @@ function helpSheet() {
     <h3>Having the same again?</h3><p>Under <b>Today so far</b>, tap <b>Same as yesterday</b> and tick what you're having again. Or open any food from an earlier day and tap <b>Have it again today</b>.</p>
     <h3>Change your menu</h3><p>Tap <b>Edit</b> next to My menu. Then tap a food to rename it, move it to another section, fix its numbers or take it off your menu. Tap <b>Done</b> when you're finished. <b>Browse foods</b> has 100+ everyday foods to tick and add, with a search box at the top.</p>
     <h3>See how you're doing</h3><p>The bars at the top fill as you eat. Gold means you reached the target. The <b>Week</b> tab shows each day; tap a day for everything you had and a note about how it went.</p>
-    <h3>Something new</h3><p>Tap <b>+ Something new</b> next to Browse foods and pick the closest. <b>It came with a label</b>: scan the barcode (the numbers come from Open Food Facts, a free list of packaged foods, and you check them against the label) or copy the Nutrition Facts box, then say how much you had and whether to keep it. <b>I cooked a batch</b>: add up the ingredients once, by searching or pasting the recipe's list; later, <b>Change the ingredients</b> fixes a forgotten one. <b>I put a plate together</b>: tick the parts each time, like a sandwich or smoothie. <b>Someone else made it</b>: pick the closest match and a size. Only know the calories? <b>I only know the calories</b> takes calories and protein.</p>
+    <h3>Something new</h3><p>Tap <b>+ Something new</b> next to Browse foods and pick the closest. <b>It came with a label</b>: scan the barcode (the numbers come from Open Food Facts, a free list of packaged foods, and you check them against the label) or copy the Nutrition Facts box, then say how much you had and whether to keep it. <b>I cooked a batch</b>: add up the ingredients once, by searching or pasting the recipe's list; later, <b>Change the ingredients</b> fixes a forgotten one. <b>Build a meal or snack</b>: tick what went in this time, like a smoothie, sandwich, rice bowl, pasta dish or salad. <b>Someone else made it</b>: pick the closest match and a size. Only know the calories? <b>I only know the calories</b> takes calories and protein.</p>
     <h3>Where did that come from?</h3><p>Tap the calories or protein bar to see which foods gave you the most today. On a day's page, tap fat, sodium, potassium or magnesium for the same.</p>
     <h3>Catching up later</h3><p>Logging at the end of the day? Tap <b>Adding something from earlier?</b> above the search box and pick a time, like Lunch. Everything you add next goes at that time until you tap <b>Back to now</b>.</p>
     <h3>Targets</h3><p>Use your dietitian's numbers if you have them. If not, <b>Help me work out my targets</b> in Settings gives an estimate from your age, height, weight, activity and goal. Both targets are a minimum to reach.</p>
