@@ -1199,9 +1199,9 @@ async function shareMenu(msg) {
 /* ---------- Output tab: each emptying, consistency in words (stored as 1 watery to 10 formed). Separate from the diary. ---------- */
 const FULL = ['¼ full', '½ full', '¾ full', 'Full'], FEEL = ['Good', 'Okay', 'Not great'];
 // consistency in plain words; each word also stands for a spot on the 1 to 10 scale, so older entries and patterns still line up
-// words match NHS stoma leaflets ("like porridge or toothpaste" is the usual ileostomy output; watery is the one to watch). Scores unchanged so older entries line up
-const CONS = [['Watery', 2], ['Loose, like thin porridge', 4], ['Thick, like porridge or toothpaste', 7], ['Formed', 9]];
-const consOf = s => !s ? '' : s <= 2 ? 'Watery' : s <= 5 ? 'Loose, like thin porridge' : s <= 8 ? 'Thick, like porridge or toothpaste' : 'Formed';
+// O2 (A, 2026-12-09): keep these words
+const CONS = [['Watery', 2], ['Loose, like apple sauce', 4], ['Thick, like toothpaste', 7], ['Formed', 9]];
+const consOf = s => !s ? '' : s <= 2 ? 'Watery' : s <= 5 ? 'Loose, like apple sauce' : s <= 8 ? 'Thick, like toothpaste' : 'Formed';
 const WHY = ['It was full or needed to', 'Just convenient'];
 // the day's measured output: total mL from the emptyings that have an amount, and how many of the day's emptyings that covers
 const outMl = d => { const L = (S.outputs || []).filter(o => o.date === d), M = L.filter(o => o.ml > 0); return { ml: M.reduce((a, o) => a + o.ml, 0), n: M.length, all: L.length }; };
@@ -1268,7 +1268,7 @@ async function exportForAnalysis(msg) {
   const data = {
     app: 'food-diary', kind: 'analysis-export', saved: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     covers: days.length ? { from: days[0], to: days[days.length - 1] } : null,
-    readMe: 'Food diary export for pattern-finding. diary.log: each food eaten (date, time, name, portion, cal, pro in g, fat in g, sod and pot in mg, est = estimate, notes, parts = things added to it). diary.outputs: each ileostomy emptying (date, time, score 1 watery to 10 formed, shown in the app as words: 1-2 Watery, 3-5 Loose like thin porridge, 6-8 Thick like porridge or toothpaste, 9-10 Formed; why = full or needed, or just convenient; full; ml when measured; feel; note). diary.dayMark: days the person marked skip (did not track it all) or odd (fasting or unusual day); leave these days out of patterns and averages. diary.targets: daily calorie and protein minimums from the dietitian, each from a date. diary.drinks: each drink (date, time, type, name, ml, count of sachets, and cal, pro, sod, pot when known). diary.drinkTypes: the drink buttons and where their numbers came from. Drinks with calories, like milk or juice, are logged as foods instead. diary.dayNotes: a short personal note about how each day went, by date. Numbers are estimates unless marked otherwise; foods carry a source note.',
+    readMe: 'Food diary export for pattern-finding. diary.log: each food eaten (date, time, name, portion, cal, pro in g, fat in g, sod and pot in mg, est = estimate, notes, parts = things added to it). diary.outputs: each ileostomy emptying (date, time, score 1 watery to 10 formed, shown in the app as words: 1-2 Watery, 3-5 Loose like apple sauce, 6-8 Thick like toothpaste, 9-10 Formed; why = full or needed, or just convenient; full; ml when measured; feel; note). diary.dayMark: days the person marked skip (did not track it all) or odd (fasting or unusual day); leave these days out of patterns and averages. diary.targets: daily calorie and protein minimums from the dietitian, each from a date. diary.drinks: each drink (date, time, type, name, ml, count of sachets, and cal, pro, sod, pot when known). diary.drinkTypes: the drink buttons and where their numbers came from. Drinks with calories, like milk or juice, are logged as foods instead. diary.dayNotes: a short personal note about how each day went, by date. Numbers are estimates unless marked otherwise; foods carry a source note.',
     diary: S
   };
   const name = `food-diary-for-analysis-${todayStr()}.json`, file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
