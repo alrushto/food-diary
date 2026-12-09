@@ -26,11 +26,11 @@
 :root{color-scheme:light;--peach:#fbe8d9;--tbtn:#f2d14b;--bg:#eef4f6;--surf:#ffffff;--ink:#10242c;--mut:#405861;--red:#b3261e;
  --cal-l:#0b7a85;--pro-l:#3d3fb8;--bon-l:#946f00;--cal-d:#45c6d1;--pro-d:#a9abff;--bon-d:#f2d14b;
  --cal:var(--cal-l);--pro:var(--pro-l);--bon:var(--bon-l);
- --line:color-mix(in srgb,var(--ink) 11%,transparent);--u:.0625rem;--fs:calc(var(--u)*16);--tileh:52px;--gap:8px;--r:18px;--barh:10px;--bstripe:repeating-linear-gradient(-45deg,var(--bon) 0 3px,color-mix(in srgb,var(--bon) 45%,var(--surf)) 3px 5px)}
+ --line:color-mix(in srgb,var(--ink) 11%,transparent);--k:1;--u:calc(.0625rem * var(--k));--fs:calc(var(--u)*16);--tileh:52px;--gap:8px;--r:18px;--barh:10px;--bstripe:repeating-linear-gradient(-45deg,var(--bon) 0 3px,color-mix(in srgb,var(--bon) 45%,var(--surf)) 3px 5px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--tbtn:#3d3fb8;--peach:#3a2a22;color-scheme:dark;--bg:#0c181d;--surf:#15252c;--ink:#e6f1f4;--mut:#9fb6bf;--red:#ff8a80;--cal:var(--cal-d);--pro:var(--pro-d);--bon:var(--bon-d)}}
 :root[data-theme=dark]{--tbtn:#3d3fb8;--peach:#3a2a22;color-scheme:dark;--bg:#0c181d;--surf:#15252c;--ink:#e6f1f4;--mut:#9fb6bf;--red:#ff8a80;--cal:var(--cal-d);--pro:var(--pro-d);--bon:var(--bon-d)}
 /* text follows the iPhone's own Larger Text setting (Settings > Accessibility > Display & Text Size) */
-@supports (font:-apple-system-body){@media (hover:none) and (pointer:coarse){html{font:-apple-system-body}:root{--u:calc(1rem / 17)}}}
+@supports (font:-apple-system-body){@media (hover:none) and (pointer:coarse){html{font:-apple-system-body}:root{--u:calc(1rem / 17 * var(--k))}}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:var(--fs)/1.4 Nunito,system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%;overflow-x:clip}
@@ -225,6 +225,8 @@ label.f{display:block;font-size:calc(var(--u)*13);color:var(--mut);margin:12px 2
 .ptab{width:100%;border-collapse:collapse;font-size:calc(var(--u)*14);margin-top:6px}.ptab th,.ptab td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}.ptab th{color:var(--mut);font-weight:600}
 .pcnt{margin:0;padding-left:18px}.pcnt li{margin:4px 0}
 .pfood{border-top:1px solid var(--line);padding:8px 0}.pfood:first-of-type{border-top:0}.pfood summary{cursor:pointer;list-style:none}.pfood summary::-webkit-details-marker{display:none}.pfood summary span:last-child{font-size:calc(var(--u)*14);color:var(--mut)}.pfood ul{margin:6px 0 0;padding-left:18px;font-size:calc(var(--u)*14)}
+/* wide screens (iPad, computer): a wider column and text about 15% larger (four-eyes review, 2026-12-09) */
+@media (min-width:700px){:root{--k:1.15}.app{max-width:680px}.sh{max-width:720px}}
 </style></head><body>
 <main class="app" id="app"></main>
 <div id="layer"></div>
