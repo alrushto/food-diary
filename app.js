@@ -174,7 +174,7 @@ function installKind() {
   const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const test = window.PREVIEW_INSTALL || (location.search.match(/showinstall=?(\w*)/) || [])[1];
   if (test !== undefined) return INSTALL_KINDS.includes(test) ? test : 'ios';
-  if (home || !location.hostname.endsWith('github.io')) return '';
+  if (home || !/(github\.io|someoneshould\.com)$/.test(location.hostname)) return '';
   const inApp = /FBAN|FBAV|Instagram|Line\/|Snapchat|GSA\//.test(ua);
   if (ios) return /CriOS/.test(ua) ? 'ioschrome' : (inApp || /FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua)) ? 'iosother' : 'ios';
   if (android) return /Chrome\//.test(ua) && !inApp && !/SamsungBrowser|EdgA|OPR|Firefox|; wv\)/.test(ua) ? 'android' : 'androidother';
