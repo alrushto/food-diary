@@ -728,7 +728,7 @@ function fillFoodMg(f) { if (!f || f.mg == null) return; S.log.forEach(e => allP
 /* ---------- M1: magnesium, simple to turn on, never tied to Output ---------- */
 const MG_WHY = 'People with a high output ileostomy often run low on magnesium, usually without noticing (BAPEN, a UK nutrition group). Tracking it shows which foods bring it in. A low level is checked with a blood test, so ask your care team before changing anything.';
 const MG_SRC = 'https://www.bapen.org.uk/pdfs/bifa/bifa-top-tips-series-1-updated.pdf';
-function mgSheet() {
+function mgSheet(fromSet) {
   openSheet(`<h2>Magnesium</h2><p class="sub">${esc(MG_WHY)}</p>
     <label class="sw"><span>Track magnesium<small class="note" style="display:block;margin:0">Shows a line under your bars and on each day's page</small></span><input type="checkbox" id="mgon" ${trackOn('mg') ? 'checked' : ''}></label>
     <label class="f" for="mga">Aim for at least (optional, mg a day)</label><input class="in" id="mga" inputmode="numeric" value="${S.mgAim || ''}" placeholder="from your care team" style="max-width:200px">
@@ -736,8 +736,8 @@ function mgSheet() {
     <p class="note" style="margin:6px 2px 0">Foods from the built-in food list come with magnesium. Most store labels don't list it, so foods you add from a label show it as unknown, not 0.</p>
     <div class="foot"><a class="lk" href="${MG_SRC}" target="_blank" rel="noopener">Source: BAPEN</a><a class="lk" href="https://albertahealthservices.ca/assets/info/nutrition/if-nfs-magnesium-and-your-diet.pdf" target="_blank" rel="noopener">Foods with magnesium: Alberta Health Services</a><a class="lk" href="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-elements.html" target="_blank" rel="noopener">Daily amounts: Health Canada</a></div>
     <button class="go" id="mgok">Done</button>`, sh => {
-    $('#mgok', sh).onclick = () => { S.track = S.track || {}; S.track.mg = $('#mgon', sh).checked; const a = num($('#mga', sh).value); S.mgAim = a > 0 ? Math.round(a) : null; save(); closeSheet(); render(); toast(S.track.mg ? 'Magnesium is on.' : 'Magnesium is off.'); };
-  });
+    $('#mgok', sh).onclick = () => { const was = trackOn('mg'); S.track = S.track || {}; S.track.mg = $('#mgon', sh).checked; const a = num($('#mga', sh).value); S.mgAim = a > 0 ? Math.round(a) : null; save(); render(); if (fromSet) settingsSheet(); else closeSheet(); if (was !== S.track.mg) toast(S.track.mg ? 'Magnesium is on.' : 'Magnesium is off.'); };
+  }, fromSet ? settingsSheet : undefined);
 }
 function mgLine(t) {
   if (!trackOn('mg')) return '';
@@ -948,7 +948,7 @@ function drinkSheet(typeId, id) {
     <label class="f" for="dtm">When</label><input class="in" id="dtm" type="time" value="${esc(d.time)}">
     <p class="err" id="derr" role="alert"></p>
     <button class="go" id="dok">${d0 ? 'Save changes' : 'Add drink'}</button>
-    ${t.source ? `<p class="note">Numbers: ${esc(t.source.trim().replace(/([^.!?])$/, '$1.'))} You can change them in Settings, under "Your drink buttons".</p>` : ''}`, sh => {
+    ${t.source ? `<p class="note">Numbers: ${esc(t.source.trim().replace(/([^.!?])$/, '$1.'))} You can change them in Settings, under "My drink buttons".</p>` : ''}`, sh => {
     const upd = () => { const el = $('#dnum', sh), h = nums(); el.innerHTML = h; el.style.display = h ? 'block' : 'none'; };
     $('#dsz', sh).onclick = ev => { const b = ev.target.closest('[data-ml]'); if (!b) return; sh.querySelectorAll('[data-ml]').forEach(x => x.setAttribute('aria-pressed', x === b));
       if (b.dataset.ml === 'x') { $('#dcx', sh).style.display = 'block'; $('#dml', sh).focus(); d.ml = null; } else { $('#dcx', sh).style.display = 'none'; d.ml = +b.dataset.ml; upd(); } };
@@ -969,9 +969,9 @@ function drinkSheet(typeId, id) {
 }
 // Settings: edit the drink buttons
 function drinkTypesSheet() {
-  const row = t => `<button class="row" data-dt="${esc(t.id)}"><span>${esc(t.name)}${t.hidden ? ' <small style="display:inline">(hidden)</small>' : ''}<small>${t.unit === 'sachet' ? 'per sachet' : 'per ' + (t.base || 250) + ' ml'}: ${t.cal == null ? 'no numbers' : fmt(t.cal) + ' cal' + (t.sod != null ? ' · ' + fmt(t.sod) + ' mg sodium' : '') + (t.pot != null ? ' · ' + fmt(t.pot) + ' mg potassium' : '') + (trackOn('mg') ? (t.mg != null ? ' · ' + fmt(t.mg) + ' mg magnesium' : ' · magnesium not known') : '')}</small></span></button>`;
-  openSheet(`<h2>Your drink buttons</h2><p class="sub">Tap one to change its name or numbers, or to hide it. Changes count from now on; drinks already logged keep their numbers.</p><div class="ls">${drinkTypes().map(row).join('')}</div>
-    <button class="go alt" id="dtadd">+ Add a drink button</button><button class="go" id="dtdone">Done</button>`, sh => {
+  const row = t => `<button class="row" data-dt="${esc(t.id)}"><span>${esc(t.name)}${t.hidden ? ' <small style="display:inline">(hidden)</small>' : ''}<small>${t.unit === 'sachet' ? 'per sachet' : 'per ' + (t.base || 250) + ' ml'}: ${t.cal == null ? 'no numbers' : fmt(t.cal) + ' cal' + (t.sod != null ? ' · ' + fmt(t.sod) + ' mg sodium' : '') + (t.pot != null ? ' · ' + fmt(t.pot) + ' mg potassium' : '') + (trackOn('mg') ? (t.mg != null ? ' · ' + fmt(t.mg) + ' mg magnesium' : ' · magnesium not known') : '')}</small></span><span class="n">›</span></button>`;
+  openSheet(`<h2>My drink buttons</h2><p class="sub">Tap one to rename it, change its numbers or hide it. Each one is a button in the Drinks card on Today. Drinks already logged keep their numbers.</p><div class="ls">${drinkTypes().map(row).join('')}</div>
+    <button class="go alt" id="dtadd" style="margin-top:8px">+ Add one</button><button class="go" id="dtdone">Done</button>`, sh => {
     sh.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => drinkTypeSheet(b.dataset.dt));
     $('#dtadd', sh).onclick = () => drinkTypeSheet(null); $('#dtdone', sh).onclick = () => { closeSheet(); render(); };
   }, settingsSheet);
@@ -1371,7 +1371,7 @@ const planDone = (d, t, tm) => !planSkipped(d, t, tm) && (!!planTaken(d, t, tm) 
 // the day's scheduled doses not logged by hand (older "Taken" taps show as ordinary "Took" rows)
 const planOpen = d => planFor(d).filter(x => !planTaken(d, x.t, x.tm)).sort((a, b) => a.tm < b.tm ? -1 : 1);
 const planRow = (d, { t, tm }) => { const k = esc(planKey(d, t, tm)), sk = planSkipped(d, t, tm), done = planDone(d, t, tm), am = medAmt(t.sched);
-  return `<div class="row prow"><span><span class="t">${time12(tm)}</span>${sk ? 'Skipped ' : ''}${esc(t.name)}<small>${sk ? 'skipped this day' : `${esc(am)} · ${done ? 'daily, counted' : 'daily, later today'}`}</small></span><span class="pbt">${sk ? `<button class="chip" data-plan="${k}" data-pa="unskip">Undo skip</button>` : `<button class="chip" data-plan="${k}" data-pa="skip">Skip</button>`}</span></div>`; };
+  return `<div class="row mprow"><span><span class="t">${time12(tm)}</span>${sk ? 'Skipped ' : ''}${esc(t.name)}<small>${sk ? 'skipped this day' : `${esc(am)} · ${done ? 'daily, counted' : 'daily, later today'}`}</small></span><span class="pbt">${sk ? `<button class="chip" data-plan="${k}" data-pa="unskip">Undo skip</button>` : `<button class="chip" data-plan="${k}" data-pa="skip">Skip</button>`}</span></div>`; };
 function planAct(key, act) {
   const [d, tid, tm] = key.split('|'), t = medTypes().find(x => x.id === tid); if (!t || !t.sched) return;
   S.medSkip = S.medSkip || {};
@@ -1476,9 +1476,10 @@ function medQuickSheet() {
 }
 function medListSheet(back) {
   const me = () => medListSheet(back);
-  openSheet(`<h2>My meds and supplements</h2><p class="sub">Tap one to rename it, change its times or take it off your list. Daily ones show on each day and count as taken unless you skip them. As-needed ones get a button on the Meds card on Today.</p>
+  openSheet(`<h2>My meds and supplements</h2><p class="sub">Tap one to rename it, change its times or take it off your list. Each one is a button in the Meds card on Today; daily ones also show on each day and count as taken unless you skip them.</p>
     <div class="ls">${medTypes().map(t => `<button class="row" data-mtl="${t.id}"><span>${esc(t.name)}<small>${t.sched ? `daily at ${t.sched.times.map(time12).join(', ')}, ${esc(medAmt(t.sched))}` : 'as needed'}</small></span><span class="n">›</span></button>`).join('') || '<p class="empty">Nothing on your list yet.</p>'}</div>
-    <button class="go alt" id="mladd" style="margin-top:8px">+ Add one</button>`, sh => {
+    <button class="go alt" id="mladd" style="margin-top:8px">+ Add one</button><button class="go" id="mldone">Done</button>`, sh => {
+    $('#mldone', sh).onclick = () => { closeSheet(); render(); };
     sh.querySelectorAll('[data-mtl]').forEach(b => b.onclick = () => medTypeSheet(b.dataset.mtl, me));
     $('#mladd', sh).onclick = () => medTypeSheet(null, me); }, back);
 }
@@ -2865,13 +2866,17 @@ function settingsSheet() {
     <button class="go alt" id="bk">Save a backup file</button>
     <button class="go alt" id="ldb">Load a backup or menu file</button><input type="file" id="ld" accept=".json,application/json" hidden tabindex="-1" aria-hidden="true"><p class="note" id="bmsg" role="status"></p></div>
     <div style="margin-top:22px"><b>What to track</b><p class="note">Food is always on. Switch the others on when you're ready. Switching one off hides it but keeps anything already logged.</p>
-    <label class="sw"><span>Drinks<small class="note" style="display:block;margin:0">Quick buttons for water, tea, coffee and more, with the time</small></span><input type="checkbox" id="trd" ${trackOn('drinks') ? 'checked' : ''}></label>
-    <label class="sw"><span>Output<small class="note" style="display:block;margin:0">A tab for each emptying: when, why, and consistency</small></span><input type="checkbox" id="tro" ${trackOn('output') ? 'checked' : ''}></label>
-    <button class="row" id="mgs" style="border-top:1px solid var(--line)"><span>Magnesium<small>${trackOn('mg') ? 'On' : 'Off'}. Often low with a high output ileostomy. Tap to see why and turn it on.</small></span><span class="n">›</span></button>
-    <label class="sw"><span>Weight<small class="note" style="display:block;margin:0">A weekly weigh-in on the Week tab, with the trend on Patterns</small></span><input type="checkbox" id="trw" ${trackOn('weight') ? 'checked' : ''}></label>
-    <label class="sw"><span>Meds and supplements<small class="note" style="display:block;margin:0">A card on Today: things you take as needed, or at set times each day. A record only, with no reminders</small></span><input type="checkbox" id="trm" ${trackOn('meds') ? 'checked' : ''}></label>
-    <button class="row" id="mml" style="border-top:1px solid var(--line)" ${trackOn('meds') ? '' : 'hidden'}><span>My meds and supplements<small>${medTypes().length ? esc(medTypes().map(t => t.name).join(', ')) : 'Nothing yet. Tap to set up your list and times.'}</small></span><span class="n">›</span></button>
-    <button class="go alt" id="dtb">Your drink buttons</button></div>
+    ${(() => { // A (2026-12-10): every extra is a plain on/off; the ones with a list or details get a "My ..." row under the switch, all alike
+      const sw = (id, k, name, note) => `<label class="sw"><span>${name}<small class="note" style="display:block;margin:0">${note}</small></span><input type="checkbox" id="${id}" ${trackOn(k) ? 'checked' : ''}></label>`;
+      const sub = (id, k, name, note) => `<button class="row" id="${id}" data-for="${k}" style="border-top:1px solid var(--line);padding-left:16px" ${trackOn(k) ? '' : 'hidden'}><span>${name}<small>${note}</small></span><span class="n">›</span></button>`;
+      return sw('trd', 'drinks', 'Drinks', 'Quick buttons for water, tea, coffee and more, with the time')
+        + sub('dtb', 'drinks', 'My drink buttons', esc(drinkTypes().filter(t => !t.hidden).map(t => t.name).join(', ')) || 'Nothing yet. Tap to add your drinks.')
+        + sw('trm', 'meds', 'Meds and supplements', 'A card on Today: things you take as needed, or at set times each day. A record only, with no reminders')
+        + sub('mml', 'meds', 'My meds and supplements', medTypes().length ? esc(medTypes().map(t => t.name).join(', ')) : 'Nothing yet. Tap to set up your list and times.')
+        + sw('tro', 'output', 'Output', 'A tab for each emptying: when, why, and consistency')
+        + sw('trmg', 'mg', 'Magnesium (optional)', 'A line under your bars. Often low with a high output ileostomy')
+        + sub('mgs', 'mg', 'Magnesium details', `Why it matters${S.mgAim ? `, and your aim: ${fmt(S.mgAim)} mg a day` : ', and an optional aim from your care team'}`)
+        + sw('trw', 'weight', 'Weight', 'A weekly weigh-in on the Week tab, with the trend on Patterns'); })()}</div>
     <div style="margin-top:22px"><b>Share my menu</b><p class="note">Saves your menu foods as a file to send to a friend. It holds foods only, never your diary. They load it with "Load a file" below.</p><button class="go alt" id="shm">Share my menu</button><p class="note" id="shmsg" role="status"></p></div>
     <div style="margin-top:14px"><label class="sw"><span>Show "Need a quick boost?"</span><input type="checkbox" id="sb" ${D.show.quickBoost && !S.boostOff ? 'checked' : ''}></label></div>
     ${installKind() ? `<button class="row" id="ins" style="border-top:1px solid var(--line);margin-top:6px"><span>${installKind() === 'desktop' ? 'Use it on your phone' : 'Put this on your Home Screen'}<small>${installKind() === 'desktop' ? 'Where to open it' : "Opens like an app and keeps your diary safe. Links to your phone maker's own steps."}</small></span><span class="n">›</span></button>` : ''}
@@ -2882,11 +2887,12 @@ function settingsSheet() {
     $('#sth', sh).onclick = () => targetHelper(settingsSheet);
     $('#st', sh).onclick = () => { if (setTargets(num($('#sc', sh).value), num($('#sp', sh).value), $('#serr', sh))) { closeSheet(); render(); toast('Targets saved'); } };
     $('#bk', sh).onclick = () => backup($('#bmsg', sh));
-    $('#trd', sh).onchange = ev => { S.track = S.track || {}; S.track.drinks = ev.target.checked; save(); render(); };
+    $('#trd', sh).onchange = ev => { S.track = S.track || {}; S.track.drinks = ev.target.checked; $('#dtb', sh).hidden = !ev.target.checked; save(); render(); };
+    $('#trmg', sh).onchange = ev => { S.track = S.track || {}; S.track.mg = ev.target.checked; $('#mgs', sh).hidden = !ev.target.checked; save(); render(); };
     $('#trw', sh).onchange = ev => { S.track = S.track || {}; S.track.weight = ev.target.checked; S.weightAsked = true; save(); render(); };
     $('#trm', sh).onchange = ev => { S.track = S.track || {}; S.track.meds = ev.target.checked; $('#mml', sh).hidden = !ev.target.checked; save(); render(); };
     const mml = $('#mml', sh); if (mml) mml.onclick = () => medListSheet(settingsSheet);
-    $('#mgs', sh).onclick = mgSheet;
+    $('#mgs', sh).onclick = () => mgSheet(true);
     $('#tro', sh).onchange = ev => { S.track = S.track || {}; S.track.output = ev.target.checked; S.outputAsked = true; save(); render(); };
     $('#shm', sh).onclick = () => shareMenu($('#shmsg', sh));
     $('#dtb', sh).onclick = drinkTypesSheet;
