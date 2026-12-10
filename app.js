@@ -1386,16 +1386,16 @@ function planAct(key, act) {
 function tookCard() {
   const T = medTypes(), took = medsOn(day), plan = planOpen(day), dw = day === todayStr() ? 'today' : 'that day', open = !!S.medsOpen;
   const done = plan.filter(x => planDone(day, x.t, x.tm)).length, sk = plan.filter(x => planSkipped(day, x.t, x.tm)).length, asN = T.filter(t => !t.sched);
-  const sum = !T.length ? 'Set up your list in Settings' : [plan.length ? `daily: ${done} of ${plan.length} ${dw}` : '', sk ? `${sk} skipped` : '', took.length ? `${took.length} as needed` : ''].filter(Boolean).join(' · ') || `none yet ${dw}`;
+  const sum = [plan.length ? `daily: ${done} of ${plan.length} ${dw}` : '', sk ? `${sk} skipped` : '', took.length ? `${took.length} other` : ''].filter(Boolean).join(' · ') || `none yet ${dw}`;
   const head = `<button class="dkh" data-a="${open ? 'medsClose' : 'medsOpen'}" aria-expanded="${open}"><span><b>Meds and supplements</b><small>${esc(sum)}</small></span><span class="chev">${open ? 'Close' : 'Open'}<span aria-hidden="true"> ${open ? '⌃' : '⌄'}</span></span></button>`;
   if (!open) return `<section class="card dk dkf" id="tookc">${head}</section>`;
   return `<section class="card dk" id="tookc">${head}
-    ${T.length ? '' : `<p class="note" style="margin:8px 2px">Name a med, supplement or thickener once, like Imodium, psyllium or CBD, and say whether you take it as needed or at set times. It stays on this phone and sends no reminders.</p><button class="go alt" data-a="medList">Set up my list</button>`}
+    ${T.length ? '' : `<p class="note" style="margin:8px 2px">Took something today, like Imodium or B12? Tap + Something else. Take something every day at set times? Set it up in Settings, under My meds and supplements, and it shows here each day. It stays on this phone and sends no reminders.</p>`}
     ${plan.length ? `<div class="slh" style="margin-top:8px">Daily</div><p class="note" style="margin:0 2px 4px">These count as taken on their own. Tap Skip if you didn't take one.</p><div class="ls">${plan.map(x => planRow(day, x)).join('')}</div>` : ''}
-    ${asN.length || took.length ? `<div class="slh" style="margin-top:10px">As needed</div>` : ''}
+    <div class="slh" style="margin-top:10px">${plan.length ? 'Anything else today' : 'What you took'}</div>
     ${took.length ? `<div class="ls">${took.slice().reverse().map(medRow).join('')}</div>` : ''}
-    ${asN.length ? `<div class="chips" style="margin-top:8px">${asN.map(t => `<button class="chip" data-medt="${t.id}">+ ${esc(t.name)}</button>`).join('')}</div>` : ''}
-    ${T.length ? `<p class="note" style="margin:8px 2px 0">To change your list or times, go to Settings, under My meds and supplements.</p>` : ''}</section>`;
+    <div class="chips" style="margin-top:8px">${asN.concat(T.filter(t => t.sched)).map(t => `<button class="chip" data-medt="${t.id}">+ ${esc(t.name)}${t.sched ? ' (extra)' : ''}</button>`).join('')}<button class="chip add" data-a="medQuick">+ Something else</button></div>
+    <p class="note" style="margin:8px 2px 0">Daily ones and your list are in Settings, under My meds and supplements.</p></section>`;
 }
 function medSheet(id, typeId) {
   S.meds = S.meds || [];
@@ -1454,6 +1454,25 @@ function medTypeSheet(id, back) {
       if (back) back(); else closeSheet(); toast(sched ? `Saved. ${v} shows on each day and counts as taken unless you skip it.` : `Saved. ${v} has a button on the Meds card on Today.`); };
     const dl = $('#mtdel', sh); if (dl) dl.onclick = sureFn(dl, () => { const i = S.medTypes.indexOf(t); S.medTypes.splice(i, 1); save(); closeSheet(); render(); toast(`${t.name} is off your list`, () => { S.medTypes.splice(i, 0, t); save(); render(); }); });
   }, back);
+}
+// A (2026-12-10): log a one-off straight from Today, like Imodium or an occasional B12. It joins the list as an as-needed item, so next time it's one tap.
+function medQuickSheet() {
+  openSheet(`<h2>Something else</h2><p class="sub">${esc(day === todayStr() ? 'Today, ' + longDate(day) : longDate(day))}. It's added to your list as an as-needed item, so next time it's one tap.</p>
+    <label class="f" for="mqname">What did you take?</label><input class="in" id="mqname" maxlength="40" placeholder="e.g. Imodium, B12">
+    ${medAmtFields('mq', 1, 'tablet')}
+    <label class="f" for="mqt">Time</label><input class="in" id="mqt" type="time" value="${esc(defTime())}">
+    <p class="err" id="mqerr" role="alert"></p><button class="go" id="mqok">Save</button>`, sh => {
+    const n = $('#mqname', sh); setTimeout(() => n.focus(), 50); medAmtBind(sh, 'mq');
+    $('#mqok', sh).onclick = () => { const v = n.value.trim(), r = medAmtRead(sh, 'mq'), err = $('#mqerr', sh);
+      if (!v) return err.textContent = 'Type what you took.';
+      if (!(r.amt > 0)) return err.textContent = 'Type how much, as a number.';
+      if (!r.unit) return err.textContent = 'Pick what it\'s measured in, or type it under Other.';
+      S.medTypes = medTypes(); let t = S.medTypes.find(x => x.name.toLowerCase() === v.toLowerCase()), isNew = !t;
+      if (!t) { t = { id: uid(), name: v }; S.medTypes.push(t); } t.amt = r.amt; t.unit = r.unit;
+      S.meds = S.meds || []; const m = { id: uid(), date: day, time: $('#mqt', sh).value || defTime(), typeId: t.id, name: t.name, amt: r.amt, unit: r.unit, note: '' };
+      S.meds.push(m); save(); closeSheet(); render();
+      toast(`Saved: took ${t.name}, ${medAmt(m)}`, () => { S.meds = S.meds.filter(x => x.id !== m.id); if (isNew) S.medTypes = S.medTypes.filter(x => x !== t); save(); render(); }, () => medSheet(m.id), 'Change'); };
+  });
 }
 function medListSheet(back) {
   const me = () => medListSheet(back);
@@ -3041,6 +3060,7 @@ app.addEventListener('click', e => {
   else if (act === 'mgSet') mgSheet();
   else if (act === 'drinksOff') { S.track = S.track || {}; S.track.drinks = false; save(); render(); toast('Drinks are off. Turn them back on in Settings, under What to track.', () => { S.track.drinks = true; save(); render(); }); }
   else if (act === 'medsOpen' || act === 'medsClose') { S.medsOpen = act === 'medsOpen'; save(); render(); }
+  else if (act === 'medQuick') medQuickSheet();
   else if (act === 'medNew') medTypeSheet();
   else if (act === 'medList') medListSheet();
   else if (act === 'outputOff') { S.track = S.track || {}; S.track.output = false; S.outputAsked = true; tab = 'today'; save(); render(); toast('Output is off. Anything logged is kept. Turn it back on in Settings, under What to track.', () => { S.track.output = true; tab = 'output'; save(); render(); }); }
