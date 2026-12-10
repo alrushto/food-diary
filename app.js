@@ -49,6 +49,8 @@ S.foods.forEach(f => { if (!f.group && GUESS[f.name]) f.group = GUESS[f.name]; i
 S.drinks = S.drinks || []; if (!S.track) S.track = { drinks: false, output: (S.outputs || []).length > 0 };
 if (!S.e1) { S.track.drinks = true; S.e1 = true; }
 const trackOn = k => !!(S.track && S.track[k]);
+// meds moved from the Output tab to their own card on Today (2026-12-10): on for anyone who already uses them
+if (S.track && S.track.meds === undefined && (S.medTypes || []).length) { S.track.meds = true; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {} }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); canSave = true; } catch (_) { canSave = false; } }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
 
@@ -234,6 +236,7 @@ function render() {
   if (tg) h = `<div class="pin" id="pin" aria-hidden="true">${[['Calories', t.cal, tg.cal, '', 'var(--cal)'], ['Protein', t.pro, tg.pro, ' g', 'var(--pro)']].map(([n, v, g, u, c]) => `<div><span><b>${n}</b> ${fmt(v)} of ${fmt(g)}${u}</span>${miniBar(v, g, c)}</div>`).join('')}</div>` + h;
   h += '</section>';
   if (trackOn('drinks')) h += `<section class="zone z2" aria-label="Drinks">${drinksCard(day)}</section>`;
+  if (trackOn('meds')) h += `<section class="zone z2" aria-label="Meds and supplements">${tookCard()}</section>`;
   { const br = D.show.quickBoost && !S.boostOff && isToday ? boostRow(tg, t) : ''; if (br) h += `<section class="zone z3" aria-label="Quick boost">${br}</section>`; }
   if (ask === 'ostomy' && isToday) h += `<section class="card ask"><b>Do you have an ostomy?</b><p class="note" style="margin:4px 0 8px">The app can also log each emptying, with the time and its consistency, next to your food and drinks. Looking back over your days can help you and your dietitian spot what makes a difference.</p><div class="two"><button class="go" data-a="outOn" style="margin:0">Turn on Output</button><button class="go alt" data-a="outNo" style="margin:0">No thanks</button></div><p class="note" style="margin:8px 0 0">You can change this any time in Settings, under What to track.</p></section>`;
   h += '<section class="zone z2" aria-label="My menu">';
@@ -575,7 +578,7 @@ function newChooser(name = '', group) {
   openSheet(`<h2>Something new</h2><p class="sub">Which is it most like? Pick the closest. You can change anything later.</p>
     <div class="doors">
       <button class="door" id="nd-store"><b>It came with a label</b><small>Store-bought, like a Costco meal, mini pizzas or a new yogurt. Scan the barcode or copy the Nutrition Facts.</small></button>
-      <button class="door" id="nd-home"><b>I cooked a batch</b><small>Homemade and shared out over servings, like a casserole, soup or muffins. Add up the ingredients once, then it's one tap. Made a smoothie to drink over a day or two? Use Build a meal, then Smoothie, and pick A batch.</small></button>
+      <button class="door" id="nd-home"><b>I cooked a batch</b><small>Homemade and shared out over servings, like a casserole, soup or muffins. Add up the ingredients once, then it's one tap.</small></button>
       <button class="door" id="nd-build"><b>Build a meal or snack</b><small>Put together from ingredients this time, like a smoothie, sandwich, rice bowl, pasta dish or salad. Tick what went in. Made extra? Pick A batch at the top.</small></button>
       <button class="door" id="nd-guess"><b>Someone else made it</b><small>Takeout, a restaurant, or a dish a friend dropped off. No label or recipe: pick the closest match and a size.</small></button>
     </div>
@@ -1309,7 +1312,7 @@ function renderOutput() {
     <button class="ic" data-a="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>${icon.fwd}</button>
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>
     ${isToday ? '' : `<div class="banner"><span>You're looking at a past day. Anything you log goes on ${esc(shortDate(day))}.</span><button data-a="today">Back to today</button></div>`}
-    <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 0">Tap the consistency and it's saved. To change the time or add details, do that first, or tap "Change" after.</p>${outputForm(draftOut)}<button class="go alt" id="osave">Save with the 1 to 10 score</button></section>${tookCard()}`;
+    <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 0">Tap the consistency and it's saved. To change the time or add details, do that first, or tap "Change" after.</p>${outputForm(draftOut)}<button class="go alt" id="osave">Save with the 1 to 10 score</button></section>`;
   h += `<div class="mh"><span role="heading" aria-level="2">Logged</span><small>tap one to change or remove it</small></div>`;
   h += days.length ? days.map(d => { const L = (S.outputs || []).filter(o => o.date === d).sort((a, b) => a.time < b.time ? 1 : -1), Md = medsOn(d);
     const rows = [...L.map(o => ({ t: o.time, o })), ...Md.map(m => ({ t: m.time, m }))].sort((a, b) => a.t < b.t ? 1 : -1);
@@ -1363,12 +1366,16 @@ function planAct(key, act) {
   const m = { id: uid(), date: d, time: tm, typeId: t.id, name: t.name, amt: t.sched.amt || 1, unit: t.sched.unit || 'dose', note: '', plan: tm };
   S.meds.push(m); save(); render(); toast(`Took ${t.name}, ${medAmt(m)}`, () => { S.meds = S.meds.filter(x => x.id !== m.id); save(); render(); }, () => medSheet(m.id), 'Change');
 }
+// Meds and supplements (A, 2026-12-10): its own card on Today, switched on in Settings > What to track
 function tookCard() {
-  const T = medTypes();
-  return `<section class="card" id="tookc" style="margin-top:12px"><b style="font-size:calc(var(--u)*17)">Took something?</b><p class="note" style="margin:4px 0 8px">A med, supplement or thickener, like Imodium, psyllium or CBD. Name it once, then tap it each time, or give it a schedule. It's only a record to help you spot patterns. It stays on this phone and sends no reminders.</p>
-    <div class="chips">${T.map(t => `<button class="chip" data-medt="${t.id}">${esc(t.name)}</button>`).join('')}<button class="chip add" data-a="medNew">+ ${T.length ? 'Add another' : 'Name one'}</button></div>
-    ${planOpen(day).length ? `<div class="slh" style="margin-top:12px">Planned ${day === todayStr() ? 'today' : 'this day'}</div><div class="ls">${planOpen(day).map(x => planRow(day, x)).join('')}</div>` : ''}
-    ${T.length ? `<div style="margin-top:4px"><button class="lk" data-a="medList" style="font-size:calc(var(--u)*14);padding-left:0">Rename, set a schedule or take off my list</button></div>` : ''}</section>`;
+  const T = medTypes(), took = medsOn(day), open = planOpen(day), dw = day === todayStr() ? 'today' : 'this day';
+  const sum = [took.length ? `${took.length} taken ${dw}` : '', open.filter(x => !planSkipped(day, x.t, x.tm)).length ? `${open.filter(x => !planSkipped(day, x.t, x.tm)).length} still planned` : ''].filter(Boolean).join(' · ') || (T.length ? `none yet ${dw}` : 'a record, to help you spot patterns');
+  return `<section class="card" id="tookc"><b>Meds and supplements</b><small class="note" style="display:block;margin:2px 0 8px">${esc(sum)}</small>
+    ${T.length ? '' : `<p class="note" style="margin:0 0 8px">Name a med, supplement or thickener once, like Imodium, psyllium or CBD. Then tap it each time, or give it set times each day. It stays on this phone and sends no reminders.</p>`}
+    ${open.length ? `<div class="ls">${open.map(x => planRow(day, x)).join('')}</div>` : ''}
+    ${took.length ? `<div class="ls" style="margin-top:6px">${took.slice().reverse().map(medRow).join('')}</div>` : ''}
+    <div class="chips" style="margin-top:8px">${T.map(t => `<button class="chip" data-medt="${t.id}">+ ${esc(t.name)}</button>`).join('')}<button class="chip add" data-a="medNew">+ ${T.length ? 'Add another' : 'Name one'}</button></div>
+    ${T.length ? `<div style="margin-top:4px"><button class="lk" data-a="medList" style="font-size:calc(var(--u)*14);padding-left:0">Rename, set times or take off my list</button></div>` : ''}</section>`;
 }
 function medSheet(id, typeId) {
   S.meds = S.meds || [];
@@ -2784,7 +2791,7 @@ function helpSheet() {
     <h3>Targets</h3><p>Use your dietitian's numbers if you have them. If not, <b>Help me work out my targets</b> in Settings gives an estimate from your age, height, weight, activity and goal. Both targets are a minimum to reach.</p>
     <h3>Busy or unusual days</h3><p>A day with nothing logged is left out of your week counts. On a day you only partly tracked, or a fasting or unusual day, open it from <b>Week</b> and choose how to count it. It stays in your diary either way.</p>
     <h3>Drinks and Output</h3><p>Tap <b>Drinks</b> under your menu for quick buttons with the time. Drinks you add show in <b>Today so far</b>. Bought a new drink, like an electrolyte mix? Tap <b>+ New drink</b> in Drinks and copy its label once; it becomes its own button. <b>Output</b> is for people with an ostomy: it logs each emptying with the time, the consistency in plain words, and, if you like, why you emptied and how much. Turn either one on or off in Settings, under What to track. A past day in the <b>Week</b> tab shows food, drinks and output together.</p>
-    <h3>Took something?</h3><p>On the <b>Output</b> tab, under Log an emptying, name a med, supplement or thickener once, like Imodium, psyllium or CBD. Then tap it each time, with the amount. Taken at set times every day? Give it a schedule: it shows as planned on each day, and you tap Taken or Skip. The app can't send reminders, so use your phone's Clock or Reminders app for alarms. It shows on that day and in <b>Patterns</b>, next to how output went in the hours after. The app never suggests what to take.</p>
+    <h3>Meds and supplements</h3><p>Turn it on in Settings, under What to track, and a card shows on <b>Today</b>. Name a med, supplement or thickener once, like Imodium, psyllium or CBD. Then tap it each time, with the amount. Taken at set times every day? Give it times: it shows as planned on each day, and you tap Taken or Skip. Everything shows on the day's page, and <b>Patterns</b> compares it with your output when that's on. The app can't send reminders, so use your phone's Clock or Reminders app for alarms.</p>
     <h3>Weight and magnesium</h3><p>Both are optional, in Settings under What to track. Weight is a weekly weigh-in on the <b>Week</b> tab, with the trend on <b>Patterns</b>. Magnesium shows next to fat, sodium and potassium on each day's page. Foods from the food list have a magnesium number; for your own foods, add it in <b>Edit this food</b>.</p>
     <h3>Patterns</h3><p>The <b>Patterns</b> tab is worked out on your phone from your diary. <b>Worth noticing</b> at the top shows casual notes, like a food that turns up on your best protein days. With Output on, it also shows how output is changing and foods worth a look. They're hints, not proof. <b>My last 2 weeks</b> puts everything on one screen to show someone or copy as text.</p>
     <h3>Keep your diary safe</h3><p>Your diary lives only on this phone. Save a backup file in Settings now and then, especially before getting a new phone.</p>
@@ -2824,6 +2831,7 @@ function settingsSheet() {
     <label class="sw"><span>Output<small class="note" style="display:block;margin:0">A tab for each emptying: when, why, and consistency</small></span><input type="checkbox" id="tro" ${trackOn('output') ? 'checked' : ''}></label>
     <button class="row" id="mgs" style="border-top:1px solid var(--line)"><span>Magnesium<small>${trackOn('mg') ? 'On' : 'Off'}. Often low with a high output ileostomy. Tap to see why and turn it on.</small></span><span class="n">›</span></button>
     <label class="sw"><span>Weight<small class="note" style="display:block;margin:0">A weekly weigh-in on the Week tab, with the trend on Patterns</small></span><input type="checkbox" id="trw" ${trackOn('weight') ? 'checked' : ''}></label>
+    <label class="sw"><span>Meds and supplements<small class="note" style="display:block;margin:0">A card on Today: things you take as needed, or at set times each day. A record only, with no reminders</small></span><input type="checkbox" id="trm" ${trackOn('meds') ? 'checked' : ''}></label>
     <button class="go alt" id="dtb">Your drink buttons</button></div>
     <div style="margin-top:22px"><b>Share my menu</b><p class="note">Saves your menu foods as a file to send to a friend. It holds foods only, never your diary. They load it with "Load a file" below.</p><button class="go alt" id="shm">Share my menu</button><p class="note" id="shmsg" role="status"></p></div>
     <div style="margin-top:14px"><label class="sw"><span>Show "Need a quick boost?"</span><input type="checkbox" id="sb" ${D.show.quickBoost && !S.boostOff ? 'checked' : ''}></label></div>
@@ -2837,6 +2845,7 @@ function settingsSheet() {
     $('#bk', sh).onclick = () => backup($('#bmsg', sh));
     $('#trd', sh).onchange = ev => { S.track = S.track || {}; S.track.drinks = ev.target.checked; save(); render(); };
     $('#trw', sh).onchange = ev => { S.track = S.track || {}; S.track.weight = ev.target.checked; S.weightAsked = true; save(); render(); };
+    $('#trm', sh).onchange = ev => { S.track = S.track || {}; S.track.meds = ev.target.checked; save(); render(); };
     $('#mgs', sh).onclick = mgSheet;
     $('#tro', sh).onchange = ev => { S.track = S.track || {}; S.track.output = ev.target.checked; S.outputAsked = true; save(); render(); };
     $('#shm', sh).onclick = () => shareMenu($('#shmsg', sh));
