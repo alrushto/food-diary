@@ -1367,11 +1367,14 @@ const planFor = d => d > todayStr() ? [] : medTypes().filter(t => t.sched && (t.
 const planTaken = (d, t, tm) => (S.meds || []).find(m => m.date === d && m.typeId === t.id && m.plan === tm);
 const planSkipped = (d, t, tm) => !!(S.medSkip || {})[planKey(d, t, tm)];
 // F1 (A, 2026-12-10): a daily dose counts as taken on its own once its time has come, unless it's marked skipped
-const planDone = (d, t, tm) => !planSkipped(d, t, tm) && (!!planTaken(d, t, tm) || d < todayStr() || (d === todayStr() && tm <= nowTime()));
+// A (2026-12-10): or, if the person chooses (S.medConfirm), a dose only counts once they tap Taken, as a check on foggy days
+const planDone = (d, t, tm) => !planSkipped(d, t, tm) && (!!planTaken(d, t, tm) || (!S.medConfirm && (d < todayStr() || (d === todayStr() && tm <= nowTime()))));
 // the day's scheduled doses not logged by hand (older "Taken" taps show as ordinary "Took" rows)
 const planOpen = d => planFor(d).filter(x => !planTaken(d, x.t, x.tm)).sort((a, b) => a.tm < b.tm ? -1 : 1);
-const planRow = (d, { t, tm }) => { const k = esc(planKey(d, t, tm)), sk = planSkipped(d, t, tm), done = planDone(d, t, tm), am = medAmt(t.sched);
-  return `<div class="row mprow"><span><span class="t">${time12(tm)}</span>${sk ? 'Skipped ' : ''}${esc(t.name)}<small>${sk ? 'skipped this day' : `${esc(am)} · ${done ? 'daily, counted' : 'daily, later today'}`}</small></span><span class="pbt">${sk ? `<button class="chip" data-plan="${k}" data-pa="unskip">Undo skip</button>` : `<button class="chip" data-plan="${k}" data-pa="skip">Skip</button>`}</span></div>`; };
+const planRow = (d, { t, tm }) => { const k = esc(planKey(d, t, tm)), sk = planSkipped(d, t, tm), done = planDone(d, t, tm), am = medAmt(t.sched), due = d < todayStr() || tm <= nowTime();
+  const st = sk ? 'skipped this day' : `${esc(am)} · ${S.medConfirm ? (due ? 'daily, not marked yet' : 'daily, later today') : done ? 'daily, counted' : 'daily, later today'}`;
+  const btn = sk ? `<button class="chip" data-plan="${k}" data-pa="unskip">Undo skip</button>` : `${S.medConfirm ? `<button class="chip" data-plan="${k}" data-pa="take">Taken</button>` : ''}<button class="chip" data-plan="${k}" data-pa="skip">Skip</button>`;
+  return `<div class="row mprow"><span><span class="t">${time12(tm)}</span>${sk ? 'Skipped ' : ''}${esc(t.name)}<small>${st}</small></span><span class="pbt">${btn}</span></div>`; };
 function planAct(key, act) {
   const [d, tid, tm] = key.split('|'), t = medTypes().find(x => x.id === tid); if (!t || !t.sched) return;
   S.medSkip = S.medSkip || {};
@@ -1384,14 +1387,14 @@ function planAct(key, act) {
 // Meds and supplements (A, 2026-12-10): its own card on Today, switched on in Settings > What to track.
 // E1: folded to one line like Drinks. G1: the list and times are set up in Settings; this card only logs.
 function tookCard() {
-  const T = medTypes(), took = medsOn(day), plan = planOpen(day), dw = day === todayStr() ? 'today' : 'that day', open = !!S.medsOpen;
+  const T = medTypes(), took = medsOn(day).filter(m => !m.plan), plan = planFor(day).sort((a, b) => a.tm < b.tm ? -1 : 1), dw = day === todayStr() ? 'today' : 'that day', open = !!S.medsOpen;
   const done = plan.filter(x => planDone(day, x.t, x.tm)).length, sk = plan.filter(x => planSkipped(day, x.t, x.tm)).length, asN = T.filter(t => !t.sched);
   const sum = [plan.length ? `daily: ${done} of ${plan.length} ${dw}` : '', sk ? `${sk} skipped` : '', took.length ? `${took.length} other` : ''].filter(Boolean).join(' · ') || `none yet ${dw}`;
   const head = `<button class="dkh" data-a="${open ? 'medsClose' : 'medsOpen'}" aria-expanded="${open}"><span><b>Meds and supplements</b><small>${esc(sum)}</small></span><span class="chev">${open ? 'Close' : 'Open'}<span aria-hidden="true"> ${open ? '⌃' : '⌄'}</span></span></button>`;
   if (!open) return `<section class="card dk dkf" id="tookc">${head}</section>`;
   return `<section class="card dk" id="tookc">${head}
     ${T.length ? '' : `<p class="note" style="margin:8px 2px">Took something today, like Imodium or B12? Tap + Something else. Take something every day at set times? Set it up in Settings, under My meds and supplements, and it shows here each day. It stays on this phone and sends no reminders.</p>`}
-    ${plan.length ? `<div class="slh" style="margin-top:8px">Daily</div><p class="note" style="margin:0 2px 4px">These count as taken on their own. Tap Skip if you didn't take one.</p><div class="ls">${plan.map(x => planRow(day, x)).join('')}</div>` : ''}
+    ${plan.length ? `<div class="slh" style="margin-top:8px">Daily</div><p class="note" style="margin:0 2px 4px">${S.medConfirm ? 'Tap Taken when you take one, or Skip if you won\'t.' : 'These count as taken on their own. Tap Skip if you didn\'t take one.'}</p><div class="ls">${plan.map(x => { const m = planTaken(day, x.t, x.tm); return m ? medRow(m) : planRow(day, x); }).join('')}</div>` : ''}
     <div class="slh" style="margin-top:10px">${plan.length ? 'Anything else today' : 'What you took'}</div>
     ${took.length ? `<div class="ls">${took.slice().reverse().map(medRow).join('')}</div>` : ''}
     <div class="chips" style="margin-top:8px">${asN.concat(T.filter(t => t.sched)).map(t => `<button class="chip" data-medt="${t.id}">+ ${esc(t.name)}${t.sched ? ' (extra)' : ''}</button>`).join('')}<button class="chip add" data-a="medQuick">+ Something else</button></div>
@@ -1476,9 +1479,13 @@ function medQuickSheet() {
 }
 function medListSheet(back) {
   const me = () => medListSheet(back);
-  openSheet(`<h2>My meds and supplements</h2><p class="sub">Tap one to rename it, change its times or take it off your list. Each one is a button in the Meds card on Today; daily ones also show on each day and count as taken unless you skip them.</p>
+  openSheet(`<h2>My meds and supplements</h2><p class="sub">Tap one to rename it, change its times or take it off your list. Each one is a button in the Meds card on Today; daily ones also show on each day. Choose below how they count.</p>
     <div class="ls">${medTypes().map(t => `<button class="row" data-mtl="${t.id}"><span>${esc(t.name)}<small>${t.sched ? `daily at ${t.sched.times.map(time12).join(', ')}, ${esc(medAmt(t.sched))}` : 'as needed'}</small></span><span class="n">›</span></button>`).join('') || '<p class="empty">Nothing on your list yet.</p>'}</div>
-    <button class="go alt" id="mladd" style="margin-top:8px">+ Add one</button><button class="go" id="mldone">Done</button>`, sh => {
+    <label class="f" style="margin-top:14px">Daily ones</label><div class="seg" id="mlcf"><button data-cf="0" aria-pressed="${!S.medConfirm}">Count them for me</button><button data-cf="1" aria-pressed="${!!S.medConfirm}">I'll tap Taken</button></div>
+    <p class="note" style="margin:4px 2px 0" id="mlcfn">${S.medConfirm ? 'Each dose waits for you to tap Taken, as a check on foggy days. Skip is there too.' : 'Each dose counts as taken once its time comes. Tap Skip on a day you didn\'t take one.'}</p>
+    <button class="go alt" id="mladd" style="margin-top:12px">+ Add one</button><button class="go" id="mldone">Done</button>`, sh => {
+    $('#mlcf', sh).onclick = ev => { const b = ev.target.closest('[data-cf]'); if (!b) return; S.medConfirm = b.dataset.cf === '1'; save(); render(); sh.querySelectorAll('[data-cf]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      $('#mlcfn', sh).textContent = S.medConfirm ? 'Each dose waits for you to tap Taken, as a check on foggy days. Skip is there too.' : 'Each dose counts as taken once its time comes. Tap Skip on a day you didn\'t take one.'; };
     $('#mldone', sh).onclick = () => { closeSheet(); render(); };
     sh.querySelectorAll('[data-mtl]').forEach(b => b.onclick = () => medTypeSheet(b.dataset.mtl, me));
     $('#mladd', sh).onclick = () => medTypeSheet(null, me); }, back);
@@ -1487,7 +1494,7 @@ function medListSheet(back) {
 function schedCompare(days) {
   return medTypes().filter(t => t.sched).map(t => { const took = [], skip = [];
     days.filter(x => x.d < todayStr() && x.n).forEach(x => { const P = planFor(x.d).filter(p => p.t === t); if (!P.length) return;
-      if (P.some(p => planSkipped(x.d, t, p.tm))) skip.push(x); else took.push(x); });
+      if (P.some(p => planSkipped(x.d, t, p.tm))) skip.push(x); else if (P.every(p => planDone(x.d, t, p.tm))) took.push(x); });
     const av = L => L.reduce((a, x) => a + x.avg, 0) / L.length, part = (L, w) => L.length ? `${w}: output averaged ${fmt1(av(L))} (${esc(consOf(Math.round(av(L))).toLowerCase())}), ${L.length} ${L.length === 1 ? 'day' : 'days'}` : '';
     const txt = [part(took, 'Days you took every dose'), part(skip, 'Days you skipped one')].filter(Boolean).join('. ');
     return `<p style="margin:10px 0 0"><b>${esc(t.name)}, on a schedule</b><br><span>${txt ? txt + '.' : 'Shows once you have days with output logged since you set it up.'}</span></p>`; }).join('');
