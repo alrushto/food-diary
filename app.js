@@ -425,7 +425,7 @@ function renderPatterns() {
     ${omd.length ? `<p class="note" style="margin:4px 0 0">Measured output: about ${mlText(omd.reduce((a, x) => a + x.oml, 0) / omd.length)} a day, on the ${omd.length} ${omd.length === 1 ? 'day' : 'days'} you measured every time${omp ? ` (${omp} other ${omp === 1 ? 'day was' : 'days were'} only partly measured, so ${omp === 1 ? "it's" : "they're"} left out)` : ''}.</p>` : ''}
     ${od.length ? `<details class="more"><summary>See the numbers</summary><table class="ptab"><thead><tr><th>Day</th><th>Consistency</th><th>Emptyings</th>${od.some(x => x.oml) ? '<th>Measured</th>' : ''}</tr></thead><tbody>${od.slice().reverse().map(x => `<tr><td>${esc(shortDate(x.d))}</td><td>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)})</td><td>${x.n}</td>${od.some(y => y.oml) ? `<td>${x.oml ? mlText(x.oml) + (x.omlAll ? '' : ' (part)') : ''}</td>` : ''}</tr>`).join('')}</tbody></table></details>` : ''}</section>`;
   // 2. better and harder days
-  const drow = x => `<button class="row" data-a="patDay" data-d="${x.d}"><span><b>${esc(x.d === todayStr() ? 'Today' : parseD(x.d).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' }))}</b><small>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)}) · ${x.n} emptyings${x.food ? ` · ${fmt(x.cal)} cal, ${fmt1(x.pro)} g protein` : ''}${x.ml ? ` · ${mlText(x.ml)} drinks` : ''}</small></span><span class="n">›</span></button>`;
+  const drow = x => `<button class="row" data-a="patDay" data-d="${x.d}"><span><b>${esc(x.d === todayStr() ? 'Today' : parseD(x.d).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' }))}</b><small>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)}) · ${x.n} emptyings${x.food ? ` · ${fmt(x.cal)} cal, ${fmt1(x.pro)} g protein` : ''}${x.ml ? ` · ${mlText(x.ml)} drinks` : ''}${medsOn(x.d).length ? ` · took ${esc([...new Set(medsOn(x.d).map(m => m.name))].join(', '))}` : ''}</small></span><span class="n">›</span></button>`;
   if (outOn) h += `<div class="mh"><span role="heading" aria-level="2">Better days and harder days</span><small>tap one to see what you had</small></div>`;
   if (!outOn) {}
   else if (ranked.length >= 4) { const k = Math.min(3, Math.floor(ranked.length / 2));
@@ -438,6 +438,7 @@ function renderPatterns() {
     outOn && omd.length ? `Measured output: about ${mlText(omd.reduce((s, x) => s + x.oml, 0) / omd.length)} a day, on ${omd.length} fully measured ${omd.length === 1 ? 'day' : 'days'}.` : ''].filter(Boolean);
   h += `<div class="mh" role="heading" aria-level="2">The last ${span === 90 ? '3 months' : span / 7 + ' weeks'}</div><section class="card"><ul class="pcnt">${cnt.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.</p></section>`;
   h += pf.h;
+  if (outOn) h += patMeds(days);
   paint(h + tabBar());
 }
 /* ---------- R1: weight, once a week. Optional (Settings > What to track). Kept in kg; shown in kg or lb. ---------- */
@@ -529,6 +530,10 @@ function summaryData(n) {
     oml: (() => { const M = all.filter(d => !dayMarkOf(d)).map(outMl).filter(m => m.n && m.n === m.all); return trackOn('output') && M.length ? { ml: M.reduce((a, m) => a + m.ml, 0) / M.length, days: M.length } : null; })(),
     out: trackOn('output') && od.length ? { days: od.length, avg: od.flat().reduce((a, o) => a + o.score, 0) / od.flat().length, perDay: od.flat().length / od.length } : null };
 }
+// B1: what you took in the period, by name: "Imodium: 6 times on 4 days"
+const medSummary = n => { const from = addDays(todayStr(), -n), M = (S.meds || []).filter(m => m.date >= from && m.date < todayStr() && !dayMarkOf(m.date)); if (!M.length) return [];
+  const by = new Map(); M.forEach(m => { const k = (medTypes().find(t => t.id === m.typeId) || m).name; if (!by.has(k)) by.set(k, []); by.get(k).push(m); });
+  return [['Took', [...by.entries()].map(([k, L]) => `${k}: ${L.length} ${L.length === 1 ? 'time' : 'times'} on ${new Set(L.map(m => m.date)).size} ${new Set(L.map(m => m.date)).size === 1 ? 'day' : 'days'}`).join('; ')]]; };
 function renderSummary() {
   const s = summaryData(14), notes = foodTips(patDays(14)).filter(x => !(S.hideTips || {})[x.k]).slice(0, 3);
   const lines = [
@@ -545,6 +550,7 @@ function renderSummary() {
     ...(s.out ? [['Output', `${consOf(Math.round(s.out.avg))} on average (${fmt1(s.out.avg)} of 10), about ${fmt1(s.out.perDay)} emptyings a day, ${s.out.days} days logged`]] : []),
     ...(s.oml ? [['Output measured', `about ${mlText(s.oml.ml)} a day, on ${s.oml.days} fully measured ${s.oml.days === 1 ? 'day' : 'days'}`]] : []),
     ...(s.io ? [['Drinks and output', `about ${mlText(s.io.in)} in and ${mlText(s.io.out)} out a day, on the ${s.io.days} ${s.io.days === 1 ? 'day' : 'days'} with both logged (food has water too)`]] : []),
+    ...medSummary(14),
     ...Object.entries(s.tags).map(([k, m]) => [`Noted "${k}"`, Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nm, c]) => `${nm}${c > 1 ? ` (${c} times)` : ''}`).join(', ')])];
   const text = `My last 2 weeks: ${shortDate(s.from)} to ${shortDate(s.to)}\n` + lines.map(([a, b]) => `${a}: ${b}`).join('\n') + (notes.length ? '\nWorth noticing:\n' + notes.map(x => '- ' + x.t).join('\n') : '') + '\nFrom my food diary app. Estimates are approximate.';
   let h = `<header class="top"><button class="ic" data-a="sumBack" aria-label="Back to Patterns">${icon.back}</button><h1>My last 2 weeks<span class="d">${esc(shortDate(s.from))} to ${esc(shortDate(s.to))}</span></h1></header>
@@ -839,11 +845,12 @@ function renderDay() {
   const drow = x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`;
   const orow = o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}<small>${outBits(o)}${o.note ? ' · ' + esc(o.note) : ''}</small></span><span class="n">${o.score}/10</span></button>`;
   const moreHtml = `<details class="more"><summary>Fat, sodium${trackOn('mg') ? ', potassium and magnesium' : ' and potassium'}</summary><div class="ls"><button class="row" data-src="fat"><span>Fat</span><span class="n">${t.nofat ? 'at least ' : ''}${fmt1(t.fat)} g ›</span></button><button class="row" data-src="sod"><span>Sodium</span><span class="n">${t.nosod ? 'at least ' : ''}${fmt(t.sod)} mg ›</span></button><button class="row" data-src="pot"><span>Potassium</span><span class="n">${t.nopot ? 'at least ' : ''}${fmt(t.pot)} mg ›</span></button>${trackOn('mg') ? `<button class="row" data-src="mg"><span>Magnesium${t.noMg ? `<small>${t.mgN ? `${t.noMg} ${t.noMg === 1 ? 'food or drink has' : 'foods or drinks have'} no magnesium number, so the real total is higher. Tap to see which` : 'None of these foods has a magnesium number yet. Foods from the food list have one; for your own, add it in Edit this food.'}</small>` : ''}</span><span class="n">${t.mgN ? `${t.noMg ? 'at least ' : ''}${fmt(t.mg)} mg` : 'no number'}${S.mgAim && t.mgN ? ` of ${fmt(S.mgAim)}` : ''} ›</span></button>` : ''}</div><p class="note">Counts only foods where these numbers are known, so "at least" means some foods had no number. Tap one to see where it came from.${trackOn('mg') ? '' : ' <button class="lk" data-a="mgSet" style="min-height:auto;padding:0;font-size:inherit">Track magnesium too?</button>'}</p></details>`;
-  const showTl = !!S.dayTimeline && (dks.length || outs.length);
-  if (dks.length || outs.length) h += `<div class="center" style="margin:6px 0 0"><button class="lk" data-a="dayTimeline" style="font-size:calc(var(--u)*14)">${S.dayTimeline ? 'Show as separate lists' : 'Show food, drinks and output as one timeline'}</button></div>`;
+  const mds = medsOn(d);
+  const showTl = !!S.dayTimeline && (dks.length || outs.length || mds.length);
+  if (dks.length || outs.length || mds.length) h += `<div class="center" style="margin:6px 0 0"><button class="lk" data-a="dayTimeline" style="font-size:calc(var(--u)*14)">${S.dayTimeline ? 'Show as separate lists' : 'Show food, drinks and output as one timeline'}</button></div>`;
   if (showTl) {
-    const items = [...L.map(e => ({ t: e.time, k: 'food', h: fullRow(e) })), ...dks.map(x => ({ t: x.time, k: 'drink', h: drow(x) })), ...outs.map(o => ({ t: o.time, k: 'out', h: orow(o) }))].sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
-    h += `<div class="mh"><span role="heading" aria-level="2">The day in order</span><small>earliest first · tap one to change it</small></div><div class="ls tl">${items.map(x => `<div class="tli tl-${x.k}"><span class="tlk">${x.k === 'food' ? 'Food' : x.k === 'drink' ? 'Drink' : 'Output'}</span>${x.h}</div>`).join('')}</div>`;
+    const items = [...L.map(e => ({ t: e.time, k: 'food', h: fullRow(e) })), ...dks.map(x => ({ t: x.time, k: 'drink', h: drow(x) })), ...outs.map(o => ({ t: o.time, k: 'out', h: orow(o) })), ...mds.map(m => ({ t: m.time, k: 'med', h: medRow(m) }))].sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
+    h += `<div class="mh"><span role="heading" aria-level="2">The day in order</span><small>earliest first · tap one to change it</small></div><div class="ls tl">${items.map(x => `<div class="tli tl-${x.k}"><span class="tlk">${x.k === 'food' ? 'Food' : x.k === 'drink' ? 'Drink' : x.k === 'med' ? 'Took' : 'Output'}</span>${x.h}</div>`).join('')}</div>`;
     h += `<button class="go alt" data-a="dayEdit" style="margin-top:8px">Add or change food on this day</button>`;
     if (D.show.moreNumbers && L.length && t.hasMore) h += moreHtml;
   } else {
@@ -855,6 +862,7 @@ function renderDay() {
       h += dks.length ? `<div class="ls">${dks.map(x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No drinks logged on this day.</p></div>`; }
     if (trackOn('output') || outs.length) { h += `<div class="mh"><span role="heading" aria-level="2">Output</span><small>${outs.length ? (outMl(d).n ? outMlText(outMl(d)) + ' · ' : '') + 'tap one to change it' : ''}</small></div>`;
     h += outs.length ? `<div class="ls">${outs.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}<small>${outBits(o)}${o.note ? ' · ' + esc(o.note) : ''}</small></span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No output entries on this day.</p></div>`; }
+    if (mds.length) h += `<div class="mh"><span role="heading" aria-level="2">Took</span><small>tap one to change it</small></div><div class="ls">${mds.map(medRow).join('')}</div>`;
   }
   h += `<div class="mh"><span role="heading" aria-level="2">Count this day?</span><small>for your week and patterns</small></div><div class="chips" style="margin-bottom:6px">${MARKS.map(([k, w]) => `<button class="chip" data-a="dayMark" data-m="${k}" aria-pressed="${(dayMarkOf(d) || '') === k}">${w}</button>`).join('')}</div><p class="note" style="margin:0 0 4px">A day left out stays in your diary. It just doesn't count toward averages or patterns, because a missed or unusual day doesn't mean you didn't eat.</p>`;
   h += `<div class="mh"><span role="heading" aria-level="2">How the day went</span><small>just for you, optional</small></div><textarea class="in" id="dnote" rows="3" placeholder="Energy, mood, appetite, anything you noticed">${esc((S.dayNotes || {})[d] || '')}</textarea><p class="note" id="dsaved" role="status"></p>`;
@@ -1248,9 +1256,14 @@ async function shareMenu(msg) {
 /* ---------- Output tab: each emptying, consistency in words (stored as 1 watery to 10 formed). Separate from the diary. ---------- */
 const FULL = ['¼ full', '½ full', '¾ full', 'Full'], FEEL = ['Good', 'Okay', 'Not great'];
 // consistency in plain words; each word also stands for a spot on the 1 to 10 scale, so older entries and patterns still line up
-// O2 (A, 2026-12-09): keep these words
-const CONS = [['Watery', 2], ['Loose, like apple sauce', 4], ['Thick, like toothpaste', 7], ['Formed', 9]];
-const consOf = s => !s ? '' : s <= 2 ? 'Watery' : s <= 5 ? 'Loose, like apple sauce' : s <= 8 ? 'Thick, like toothpaste' : 'Formed';
+// O2 (A, 2026-12-09): keep these words. A1 (A, 2026-12-10): two more steps in the loose range, since for high output thick applesauce is a win.
+// The old "Loose, like apple sauce" was saved as 4, which is still "loose applesauce". Only a fine-tuned 3 reads differently now (thin soup).
+const CONS = [['Watery', 2], ['Runny, like thin soup', 3], ['Like loose applesauce', 4], ['Like thick applesauce', 5], ['Thick, like toothpaste', 7], ['Formed', 9]];
+const consOf = s => !s ? '' : s <= 2 ? 'Watery' : s <= 3 ? 'Runny, like thin soup' : s <= 4 ? 'Like loose applesauce' : s <= 6 ? 'Like thick applesauce' : s <= 8 ? 'Thick, like toothpaste' : 'Formed';
+// a win: thicker than your average over the last 7 days (needs 3 earlier emptyings), or thick applesauce or thicker when there's no history yet
+const outWin = o => { const t0 = atMs(o.date, o.time), wk = 7 * 864e5, R = (S.outputs || []).filter(x => x.id !== o.id && x.score && atMs(x.date, x.time) < t0 && atMs(x.date, x.time) >= t0 - wk);
+  if (o.score < 4) return null; if (R.length < 3) return o.score >= 5 ? 'new' : null; const avg = R.reduce((a, x) => a + x.score, 0) / R.length; return o.score >= avg + 1 ? 'up' : null; };
+const outSaved = o => { const w = outWin(o), c = consOf(o.score).toLowerCase(); return w === 'up' ? `Saved: ${c}. Thicker than your past week. That's a win! 🎉` : w === 'new' ? `Saved: ${c}. That's a win! 🎉` : `Saved: ${c}`; };
 const WHY = ['It was full or needed to', 'Just convenient'];
 // the day's measured output: total mL from the emptyings that have an amount, and how many of the day's emptyings that covers
 const outMl = d => { const L = (S.outputs || []).filter(o => o.date === d), M = L.filter(o => o.ml > 0); return { ml: M.reduce((a, o) => a + o.ml, 0), n: M.length, all: L.length }; };
@@ -1289,16 +1302,17 @@ const gotCls = id => !editMenu && justAdded && justAdded.id === id && justAdded.
 function renderOutput() {
   const isToday = day === todayStr();
   if (!draftOut || draftOut.date !== day) draftOut = { date: day, time: isToday ? nowTime() : '12:00', score: null, why: null, full: null, ml: null, feel: null, note: '' };
-  const days = [...new Set((S.outputs || []).map(o => o.date))].sort().reverse().slice(0, 14);
+  const days = [...new Set((S.outputs || []).map(o => o.date).concat((S.meds || []).map(m => m.date)))].sort().reverse().slice(0, 14);
   let h = `<header class="top"><button class="ic" data-a="prev" aria-label="Previous day">${icon.back}</button>
     <h1>Output<span class="d">${esc(isToday ? 'Today, ' + longDate(day) : longDate(day))}</span></h1>
     <button class="ic" data-a="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>${icon.fwd}</button>
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>
     ${isToday ? '' : `<div class="banner"><span>You're looking at a past day. Anything you log goes on ${esc(shortDate(day))}.</span><button data-a="today">Back to today</button></div>`}
-    <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 0">Tap the consistency and it's saved. To change the time or add details, do that first, or tap "Change" after.</p>${outputForm(draftOut)}<button class="go alt" id="osave">Save with the 1 to 10 score</button></section>`;
+    <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 0">Tap the consistency and it's saved. To change the time or add details, do that first, or tap "Change" after.</p>${outputForm(draftOut)}<button class="go alt" id="osave">Save with the 1 to 10 score</button></section>${tookCard()}`;
   h += `<div class="mh"><span role="heading" aria-level="2">Logged</span><small>tap one to change or remove it</small></div>`;
-  h += days.length ? days.map(d => { const L = S.outputs.filter(o => o.date === d).sort((a, b) => a.time < b.time ? 1 : -1);
-    return `<div class="mh" style="margin-top:10px;font-size:calc(var(--u)*13.5);color:var(--mut)"><span role="heading" aria-level="2">${esc(d === todayStr() ? 'Today' : shortDate(d))}</span><small>${L.length} ${L.length === 1 ? 'time' : 'times'}${outMl(d).n ? ` · <b class="omt">${outMlText(outMl(d))}</b>` : ''}</small></div><div class="ls">${L.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}${outBits(o) || o.note ? `<small>${[outBits(o), esc(o.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="score" aria-label="${o.score} on the 1 to 10 scale">${o.score}<small>/10</small></span></button>`).join('')}</div>`; }).join('')
+  h += days.length ? days.map(d => { const L = (S.outputs || []).filter(o => o.date === d).sort((a, b) => a.time < b.time ? 1 : -1), Md = medsOn(d);
+    const rows = [...L.map(o => ({ t: o.time, o })), ...Md.map(m => ({ t: m.time, m }))].sort((a, b) => a.t < b.t ? 1 : -1);
+    return `<div class="mh" style="margin-top:10px;font-size:calc(var(--u)*13.5);color:var(--mut)"><span role="heading" aria-level="2">${esc(d === todayStr() ? 'Today' : shortDate(d))}</span><small>${L.length} ${L.length === 1 ? 'time' : 'times'}${Md.length ? ` · took ${Md.length} ${Md.length === 1 ? 'thing' : 'things'}` : ''}${outMl(d).n ? ` · <b class="omt">${outMlText(outMl(d))}</b>` : ''}</small></div><div class="ls">${rows.map(({ o, m }) => m ? medRow(m) : `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}${outBits(o) || o.note ? `<small>${[outBits(o), esc(o.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="score" aria-label="${o.score} on the 1 to 10 scale">${o.score}<small>/10</small></span></button>`).join('')}</div>`; }).join('')
     : `<div class="ls"><p class="empty">Nothing logged yet.</p></div>`;
   h += `<section class="card" style="margin-top:16px"><b>Look for patterns</b><p class="note" style="margin:6px 0 8px">The ${PAT_NAME} tab works this out on your phone: how output is changing, your better and harder days, and foods worth a look.</p><button class="go alt" data-tab="patterns">Open ${PAT_NAME}</button></section><div class="center"><button class="lk" data-a="outputOff" style="color:var(--mut);font-size:calc(var(--u)*14)">Stop tracking output</button></div>`;
   paint(h + tabBar());
@@ -1307,7 +1321,7 @@ function renderOutput() {
     // a second tap soon after looks like a slip: ask before logging another emptying
     if (again !== true && lastOut && Date.now() - lastOut.at < 5 * 60000 && (S.outputs || []).some(x => x.id === lastOut.id && x.date === draftOut.date)) {
       const was = lastOut.id; return toast(`You logged an emptying ${agoText(lastOut.at)}. Log another one?`, null, () => saveOut(true), 'Log another', [['Change that one', () => outputSheet(was)]]); }
-    const o = { id: uid(), ...draftOut }; S.outputs = S.outputs || []; S.outputs.push(o); save(); draftOut = null; render(); toast(`Saved: ${consOf(o.score).toLowerCase()}`, () => { S.outputs = S.outputs.filter(x => x.id !== o.id); save(); render(); }, () => outputSheet(o.id), 'Change'); lastOut = { id: o.id, at: Date.now() }; };
+    const o = { id: uid(), ...draftOut }; S.outputs = S.outputs || []; S.outputs.push(o); save(); draftOut = null; render(); toast(outSaved(o), () => { S.outputs = S.outputs.filter(x => x.id !== o.id); save(); render(); }, () => outputSheet(o.id), 'Change'); lastOut = { id: o.id, at: Date.now() }; };
   $('#osave').onclick = () => saveOut();
   // one tap: picking a consistency saves straight away, with any time or details already chosen
   $('#oform').querySelectorAll('[data-cw]').forEach(b => b.addEventListener('click', () => saveOut()));
@@ -1321,12 +1335,86 @@ function outputSheet(id) {
     $('#odel', sh).onclick = () => { const i = S.outputs.indexOf(o0); S.outputs.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.outputs.splice(i, 0, o0); save(); render(); }); };
   });
 }
+/* ---------- B1 (A, 2026-12-10): "Took something". A med or thickener (Imodium, psyllium...) named once, then tapped with an amount.
+   Only for spotting patterns: the app never lists, suggests or doses anything. S.medTypes = [{id, name, amt, unit}], S.meds = [{id, date, time, typeId, name, amt, unit, note}] ---------- */
+const MED_AMTS = [[.5, '½'], [1, '1'], [1.5, '1½'], [2, '2'], [3, '3']], MED_UNITS = ['tablet', 'capsule', 'tsp', 'tbsp', 'sachet', 'scoop', 'mL', 'dose'];
+const medAmtTxt = n => (MED_AMTS.find(x => x[0] === n) || [0, String(n)])[1];
+const medAmt = m => { const n = m.amt || 1, u = m.unit || 'dose'; return `${medAmtTxt(n)} ${n > 1 && !/^(tsp|tbsp|mL)$/.test(u) ? u + 's' : u}`; };
+const medTypes = () => S.medTypes || [];
+const medsOn = d => (S.meds || []).filter(m => m.date === d).sort((a, b) => a.time < b.time ? -1 : 1);
+const medRow = m => `<button class="row" data-med="${m.id}"><span><span class="t">${time12(m.time)}</span>Took ${esc(m.name)}<small>${esc(medAmt(m))}${m.note ? ' · ' + esc(m.note) : ''}</small></span></button>`;
+function tookCard() {
+  const T = medTypes();
+  return `<section class="card" id="tookc" style="margin-top:12px"><b style="font-size:calc(var(--u)*17)">Took something?</b><p class="note" style="margin:4px 0 8px">A med or thickener, like Imodium or psyllium. Name it once, then tap it each time you take it. It's only to help you spot patterns.</p>
+    <div class="chips">${T.map(t => `<button class="chip" data-medt="${t.id}">${esc(t.name)}</button>`).join('')}<button class="chip add" data-a="medNew">+ ${T.length ? 'Add another' : 'Name one'}</button></div>
+    ${T.length ? `<div style="margin-top:4px"><button class="lk" data-a="medList" style="font-size:calc(var(--u)*14);padding-left:0">Rename or take off my list</button></div>` : ''}</section>`;
+}
+function medSheet(id, typeId) {
+  S.meds = S.meds || [];
+  const e0 = id ? S.meds.find(m => m.id === id) : null, t = medTypes().find(x => x.id === (e0 ? e0.typeId : typeId));
+  if (!e0 && !t) return;
+  const m = e0 ? { ...e0 } : { typeId: t.id, name: t.name, amt: t.amt || 1, unit: t.unit || 'tablet', date: day, time: defTime(), note: '' };
+  const other = () => !MED_AMTS.some(x => x[0] === m.amt);
+  openSheet(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>Took ${esc(m.name)}</h2>${e0 ? '<button class="lk red" id="mddel" style="flex:none;padding-top:2px">Remove</button>' : ''}</div><p class="sub">${esc(m.date === todayStr() ? 'Today, ' + longDate(m.date) : longDate(m.date))}</p>
+    <label class="f">How much</label><div class="chips" id="mda">${MED_AMTS.map(([v, l]) => `<button class="chip" data-v="${v}" aria-pressed="${m.amt === v}">${l}</button>`).join('')}<button class="chip" data-v="o" aria-pressed="${other()}">Other</button></div>
+    <input class="in" id="mdo" inputmode="decimal" placeholder="Type an amount, like 4 or 0.25" value="${other() ? m.amt : ''}" ${other() ? '' : 'hidden'} style="margin-top:6px">
+    <label class="f">Of what</label><div class="chips" id="mdu">${MED_UNITS.map(u => `<button class="chip" data-u="${u}" aria-pressed="${m.unit === u}">${u}</button>`).join('')}</div>
+    <label class="f" for="mdt">Time</label><input class="in" id="mdt" type="time" value="${esc(m.time)}">
+    <label class="f" for="mdn">Note (optional)</label><input class="in" id="mdn" value="${esc(m.note || '')}" placeholder="Anything worth remembering">
+    <p class="err" id="mderr" role="alert"></p><button class="go" id="mdok">${e0 ? 'Save changes' : 'Save'}</button>`, sh => {
+    const sync = () => { sh.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === 'o' ? other() : m.amt === +b.dataset.v)); sh.querySelectorAll('[data-u]').forEach(b => b.setAttribute('aria-pressed', m.unit === b.dataset.u)); };
+    $('#mda', sh).onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; const o = $('#mdo', sh);
+      if (b.dataset.v === 'o') { o.hidden = false; o.focus(); m.amt = num(o.value) > 0 ? num(o.value) : NaN; } else { o.hidden = true; o.value = ''; m.amt = +b.dataset.v; } sync(); };
+    $('#mdo', sh).oninput = ev => { m.amt = num(ev.target.value) > 0 ? num(ev.target.value) : NaN; };
+    $('#mdu', sh).onclick = ev => { const b = ev.target.closest('[data-u]'); if (!b) return; m.unit = b.dataset.u; sync(); };
+    $('#mdok', sh).onclick = () => {
+      if (!(m.amt > 0)) { $('#mderr', sh).textContent = 'Pick or type an amount.'; return; }
+      m.time = $('#mdt', sh).value || m.time; m.note = $('#mdn', sh).value.trim().slice(0, 120);
+      const ty = medTypes().find(x => x.id === m.typeId); if (ty) { ty.amt = m.amt; ty.unit = m.unit; } // next time starts with this amount
+      if (e0) { Object.assign(e0, m); save(); closeSheet(); render(); toast('Saved'); return; }
+      const ne = { id: uid(), ...m }; S.meds.push(ne); save(); closeSheet(); render();
+      toast(`Saved: took ${ne.name}, ${medAmt(ne)}`, () => { S.meds = S.meds.filter(x => x.id !== ne.id); save(); render(); });
+    };
+    const dl = $('#mddel', sh); if (dl) dl.onclick = sureFn(dl, () => { const i = S.meds.indexOf(e0); S.meds.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.meds.splice(i, 0, e0); save(); render(); }); });
+  });
+}
+function medTypeSheet(id, back) {
+  const t = id ? medTypes().find(x => x.id === id) : null;
+  openSheet(`<h2>${t ? 'Rename' : 'Name something you take'}</h2><p class="sub">${t ? 'Times you already logged keep their old name.' : 'A med or thickener your clinic suggested, like Imodium, psyllium or marshmallows. Use any name that makes sense to you.'}</p>
+    <label class="f" for="mtn">Name</label><input class="in" id="mtn" maxlength="40" value="${esc(t ? t.name : '')}" placeholder="e.g. Imodium">
+    <p class="err" id="mterr" role="alert"></p><button class="go" id="mtok">${t ? 'Save' : 'Save and log it now'}</button>
+    ${t ? `<div class="center"><button class="lk red" id="mtdel">Take it off my list</button></div><p class="note center" style="margin:0">Times you already logged stay in your diary.</p>` : ''}`, sh => {
+    const n = $('#mtn', sh); setTimeout(() => n.focus(), 50);
+    $('#mtok', sh).onclick = () => { const v = n.value.trim(); if (!v) { $('#mterr', sh).textContent = 'Type a name.'; return; }
+      if (medTypes().some(x => x !== t && x.name.toLowerCase() === v.toLowerCase())) { $('#mterr', sh).textContent = 'That name is already on your list.'; return; }
+      S.medTypes = medTypes(); if (t) { t.name = v; save(); closeSheet(); render(); toast('Saved'); return; }
+      const nt = { id: uid(), name: v, amt: 1, unit: 'tablet' }; S.medTypes.push(nt); save(); render(); medSheet(null, nt.id); };
+    const dl = $('#mtdel', sh); if (dl) dl.onclick = sureFn(dl, () => { const i = S.medTypes.indexOf(t); S.medTypes.splice(i, 1); save(); closeSheet(); render(); toast(`${t.name} is off your list`, () => { S.medTypes.splice(i, 0, t); save(); render(); }); });
+  }, back);
+}
+function medListSheet() {
+  openSheet(`<h2>Things you take</h2><p class="sub">Tap one to rename it or take it off your list.</p><div class="ls">${medTypes().map(t => `<button class="row" data-mtl="${t.id}"><span>${esc(t.name)}</span><span class="n">›</span></button>`).join('')}</div>`, sh => {
+    sh.querySelectorAll('[data-mtl]').forEach(b => b.onclick = () => medTypeSheet(b.dataset.mtl, medListSheet)); });
+}
+// Patterns: output in the 2 to 12 hours after each time you took it, next to your overall average
+function patMeds(days) {
+  const keep = new Set(days.map(x => x.d)), M = (S.meds || []).filter(m => keep.has(m.date)); if (!M.length) return '';
+  const outs = (S.outputs || []).filter(o => keep.has(o.date) && o.score), H = 3600e3; if (!outs.length) return '';
+  const overall = outs.reduce((s, o) => s + o.score, 0) / outs.length, by = new Map();
+  M.forEach(m => { const k = m.typeId || m.name; if (!by.has(k)) by.set(k, { name: (medTypes().find(t => t.id === m.typeId) || m).name, L: [] }); by.get(k).L.push(m); });
+  const rows = [...by.values()].map(r => { const seen = new Map(), per = r.L.map(m => { const t0 = atMs(m.date, m.time), os = outs.filter(o => { const t = atMs(o.date, o.time); return t >= t0 + 2 * H && t <= t0 + 12 * H; }); os.forEach(o => seen.set(o.id, o)); return { m, os }; });
+    const all = [...seen.values()]; return { ...r, per, avg: all.length ? all.reduce((s, o) => s + o.score, 0) / all.length : null, n: all.length }; });
+  const line = r => r.avg == null ? 'No output logged in the 12 hours after yet.' : `Output 2 to 12 hours after averaged ${fmt1(r.avg)} (${esc(consOf(Math.round(r.avg)).toLowerCase())}). Your overall average: ${fmt1(overall)}.`;
+  return `<div class="mh"><span role="heading" aria-level="2">Things you took</span><small>output 2 to 12 hours after</small></div><section class="card">${rows.map(r => `<details class="pfood"><summary><b>${esc(r.name)}</b> <span class="note">(${r.L.length} ${r.L.length === 1 ? 'time' : 'times'}${r.L.length < 5 ? ', early hint' : ''})</span><br><span>${line(r)}</span></summary>
+    <ul>${r.per.slice().reverse().map(({ m, os }) => `<li><button class="lk" data-a="patDay" data-d="${m.date}" style="min-height:36px;padding:0">${esc(shortDate(m.date))}</button>, ${esc(time12(m.time))}, ${esc(medAmt(m))}: ${os.length ? `${os.length} after, averaging ${fmt1(os.reduce((s, o) => s + o.score, 0) / os.length)}` : 'no output logged after'}</li>`).join('')}</ul></details>`).join('')}
+    <p class="note" style="margin:8px 0 0">Amounts and timing vary, so this is a hint to talk over with your care team, not proof.</p></section>`;
+}
 async function exportForAnalysis(msg) {
   const days = S.log.map(e => e.date).concat((S.outputs || []).map(o => o.date)).sort();
   const data = {
     app: 'food-diary', kind: 'analysis-export', saved: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     covers: days.length ? { from: days[0], to: days[days.length - 1] } : null,
-    readMe: 'Food diary export for pattern-finding. diary.log: each food eaten (date, time, name, portion, cal, pro in g, fat in g, sod and pot in mg, est = estimate, notes, parts = things added to it). diary.outputs: each ileostomy emptying (date, time, score 1 watery to 10 formed, shown in the app as words: 1-2 Watery, 3-5 Loose like apple sauce, 6-8 Thick like toothpaste, 9-10 Formed; why = full or needed, or just convenient; full; ml when measured; feel; note). diary.dayMark: days the person marked skip (did not track it all) or odd (fasting or unusual day); leave these days out of patterns and averages. diary.targets: daily calorie and protein minimums from the dietitian, each from a date. diary.drinks: each drink (date, time, type, name, ml, count of sachets, and cal, pro, sod, pot when known). diary.drinkTypes: the drink buttons and where their numbers came from. Drinks with calories, like milk or juice, are logged as foods instead. diary.dayNotes: a short personal note about how each day went, by date. Numbers are estimates unless marked otherwise; foods carry a source note.',
+    readMe: 'Food diary export for pattern-finding. diary.log: each food eaten (date, time, name, portion, cal, pro in g, fat in g, sod and pot in mg, est = estimate, notes, parts = things added to it). diary.outputs: each ileostomy emptying (date, time, score 1 watery to 10 formed, shown in the app as words: 1-2 Watery, 3 Runny like thin soup, 4 Like loose applesauce, 5-6 Like thick applesauce, 7-8 Thick like toothpaste, 9-10 Formed; before 2026-12-10 the app showed 3-5 as Loose like apple sauce; why = full or needed, or just convenient; full; ml when measured; feel; note). diary.dayMark: days the person marked skip (did not track it all) or odd (fasting or unusual day); leave these days out of patterns and averages. diary.targets: daily calorie and protein minimums from the dietitian, each from a date. diary.drinks: each drink (date, time, type, name, ml, count of sachets, and cal, pro, sod, pot when known). diary.drinkTypes: the drink buttons and where their numbers came from. Drinks with calories, like milk or juice, are logged as foods instead. diary.meds: things the person took to help with output, like a med or a thickener (date, time, name, amt, unit, note); diary.medTypes: the names they set up. diary.dayNotes: a short personal note about how each day went, by date. Numbers are estimates unless marked otherwise; foods carry a source note.',
     diary: S
   };
   const name = `food-diary-for-analysis-${todayStr()}.json`, file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
@@ -2606,6 +2694,7 @@ function helpSheet() {
     <h3>Targets</h3><p>Use your dietitian's numbers if you have them. If not, <b>Help me work out my targets</b> in Settings gives an estimate from your age, height, weight, activity and goal. Both targets are a minimum to reach.</p>
     <h3>Busy or unusual days</h3><p>A day with nothing logged is left out of your week counts. On a day you only partly tracked, or a fasting or unusual day, open it from <b>Week</b> and choose how to count it. It stays in your diary either way.</p>
     <h3>Drinks and Output</h3><p>Tap <b>Drinks</b> under your menu for quick buttons with the time. Drinks you add show in <b>Today so far</b>. Bought a new drink, like an electrolyte mix? Tap <b>+ New drink</b> in Drinks and copy its label once; it becomes its own button. <b>Output</b> is for people with an ostomy: it logs each emptying with the time, the consistency in plain words, and, if you like, why you emptied and how much. Turn either one on or off in Settings, under What to track. A past day in the <b>Week</b> tab shows food, drinks and output together.</p>
+    <h3>Took something?</h3><p>On the <b>Output</b> tab, under Log an emptying, name a med or thickener your clinic suggested once, like Imodium or psyllium. Then tap it each time, with the amount. It shows on that day and in <b>Patterns</b>, next to how output went in the hours after. The app never suggests what to take.</p>
     <h3>Weight and magnesium</h3><p>Both are optional, in Settings under What to track. Weight is a weekly weigh-in on the <b>Week</b> tab, with the trend on <b>Patterns</b>. Magnesium shows next to fat, sodium and potassium on each day's page. Foods from the food list have a magnesium number; for your own foods, add it in <b>Edit this food</b>.</p>
     <h3>Patterns</h3><p>The <b>Patterns</b> tab is worked out on your phone from your diary. <b>Worth noticing</b> at the top shows casual notes, like a food that turns up on your best protein days. With Output on, it also shows how output is changing and foods worth a look. They're hints, not proof. <b>My last 2 weeks</b> puts everything on one screen to show someone or copy as text.</p>
     <h3>Keep your diary safe</h3><p>Your diary lives only on this phone. Save a backup file in Settings now and then, especially before getting a new phone.</p>
@@ -2800,6 +2889,8 @@ app.addEventListener('click', e => {
   const dkb = e.target.closest('[data-drink]'); if (dkb) return drinkSheet(null, dkb.dataset.drink);
   const dp = e.target.closest('[data-dayp]'); if (dp) { viewDay = dp.dataset.dayp; render(); window.scrollTo(0, 0); return; }
   const ou = e.target.closest('[data-out]'); if (ou) return outputSheet(ou.dataset.out);
+  const mdb = e.target.closest('[data-med]'); if (mdb) return medSheet(mdb.dataset.med);
+  const mtb = e.target.closest('[data-medt]'); if (mtb) return medSheet(null, mtb.dataset.medt);
   const en = e.target.closest('[data-entry]'); if (en) { const le = S.log.find(x => x.id === en.dataset.entry); return le && isBuild(le.kind) ? buildSheet(le.kind, le.id) : entrySheet(en.dataset.entry); }
   const li = e.target.closest('[data-list]'); if (li) { const f = ensureListFood(+li.dataset.list); return logSheet(f.id); }
   const adi = e.target.closest('[data-addin]'); if (adi) { addInSheet(adi.dataset.addin); return; }
@@ -2828,6 +2919,8 @@ app.addEventListener('click', e => {
   else if (act === 'newFood') newChooser(a.dataset.name || '');
   else if (act === 'mgSet') mgSheet();
   else if (act === 'drinksOff') { S.track = S.track || {}; S.track.drinks = false; save(); render(); toast('Drinks are off. Turn them back on in Settings, under What to track.', () => { S.track.drinks = true; save(); render(); }); }
+  else if (act === 'medNew') medTypeSheet();
+  else if (act === 'medList') medListSheet();
   else if (act === 'outputOff') { S.track = S.track || {}; S.track.output = false; S.outputAsked = true; tab = 'today'; save(); render(); toast('Output is off. Anything logged is kept. Turn it back on in Settings, under What to track.', () => { S.track.output = true; tab = 'output'; save(); render(); }); }
   else if (act === 'drinksOpen' || act === 'drinksClose') { S.drinksOpen = act === 'drinksOpen'; save(); render(); }
   else if (act === 'boostHide' || act === 'boostShow') { S.boostManual = { day: todayStr(), open: act === 'boostShow' }; save(); render(); }
