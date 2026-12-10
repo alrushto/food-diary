@@ -253,10 +253,10 @@ function render() {
   const shown = f => !isBuild(f.kind) || usedB.has(f.kind) || f.bshow || editMenu;
   { const u14 = useCounts(14), often = menu.filter(f => u14[f.id]).sort((a, b) => u14[b.id] - u14[a.id] || a.name.localeCompare(b.name)).slice(0, 6);
     if (often.length >= 3) h += S.oftenHide ? `<button class="gh" data-a="oftenShow" aria-expanded="false"><span>Often <small>${often.length}</small></span><span class="chev">Open<span aria-hidden="true"> ⌄</span></span></button>`
-      : `<div class="often"><div class="oh"><span role="heading" aria-level="2">Often</span><small>your top 6, last 2 weeks</small><button class="lk" data-a="oftenHide" aria-expanded="true" style="margin-left:auto;font-size:calc(var(--u)*13);min-height:36px">Close<span aria-hidden="true"> ⌃</span></button></div><div class="mn">${often.map(f => `<button class="tile" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}</div></div>`; }
+      : `<div class="often"><div class="oh"><span role="heading" aria-level="2">Often</span><small>your top 6, last 2 weeks</small><button class="lk" data-a="oftenHide" aria-expanded="true" style="margin-left:auto;font-size:calc(var(--u)*13);min-height:36px">Close<span aria-hidden="true"> ⌃</span></button></div><div class="mn">${often.map(f => `<button class="tile${gotCls(f.id)}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}</div></div>`; }
   h += GROUPS.map(g => { const L = menu.filter(f => groupOf(f) === g && shown(f)).sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name)); if (!L.length) return '';
     const showHead = menu.some(f => groupOf(f) !== 'Other'), open = !showHead || (S.openGroups || []).includes(g);
-    const tiles = `<div class="mn">${L.map(f => `<button class="tile${editMenu ? ' ed' : ''}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${f.until ? `leftovers, until ${esc(shortDate(f.until))}` : esc(f.usual || '')}</span></button>`).join('')}${g !== 'Build a meal' && showHead ? `<button class="tile add" data-addin="${esc(g)}">+ Add to ${esc(g)}<small>for today, your menu or both</small></button>` : ''}</div>`;
+    const tiles = `<div class="mn">${L.map(f => `<button class="tile${editMenu ? ' ed' : ''}${gotCls(f.id)}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${f.until ? `leftovers, until ${esc(shortDate(f.until))}` : esc(f.usual || '')}</span></button>`).join('')}${g !== 'Build a meal' && showHead ? `<button class="tile add" data-addin="${esc(g)}">+ Add to ${esc(g)}<small>for today, your menu or both</small></button>` : ''}</div>`;
     if (!showHead) return tiles;
     if (!open) return `<button class="gh" data-grp="${esc(g)}" aria-expanded="false"><span>${esc(g)} <small>${L.length}</small></span><span class="chev" aria-hidden="true">Open<span aria-hidden="true"> ⌄</span></span></button>`;
     return `<div class="grp"><button class="gh" data-grp="${esc(g)}" aria-expanded="true"><span>${esc(g)} <small>${L.length}</small></span><span class="chev">Close<span aria-hidden="true"> ⌃</span></span></button>${tiles}${L.length > 4 ? `<button class="gclose" data-grp="${esc(g)}">Close ${esc(g)}<span aria-hidden="true"> ⌃</span></button>` : ''}</div>`; }).join('');
@@ -590,7 +590,7 @@ function labelSheet(d) {
     ${d.ask && !d.code ? `<button class="go alt" id="lscan" style="margin:0 0 10px">${icon.scan}Scan the barcode instead</button>` : ''}
     ${d.off ? `<p class="note offn" style="margin:0 0 6px">Filled in from <a href="https://world.openfoodfacts.org/product/${esc(d.code || '')}" target="_blank" rel="noopener">Open Food Facts</a>, a free list of packaged foods anyone can add to. Check the numbers against your label, since recipes change.</p>` : ''}
     ${d.note ? `<p class="note" role="status" style="margin:0 0 6px;color:var(--ink)">${esc(d.note)}</p>` : ''}
-    <label class="f" for="ln">What is it?</label><input class="in" id="ln" value="${esc(d.name)}" placeholder="e.g. Kirkland butter chicken with rice">
+    <label class="f" for="ln">${d.off ? 'What do you call it?' : 'What is it?'}</label><input class="in" id="ln" value="${esc(d.name)}" placeholder="e.g. Kirkland butter chicken with rice">${d.off ? '<p class="note" style="margin:4px 0 0">This is the name you\'ll search for later. The barcode gave the name above, sometimes in French. Change it to your own words if you like, such as "Greek yogurt".</p>' : ''}
     <label class="f" for="ls">Serving size (the first line of the label)</label><input class="in" id="ls" value="${esc(d.serving)}" placeholder="e.g. 1 cup (250 g), 1 pizza (90 g)">
     <div class="two">${inp('lc', 'Calories', 'cal', 'e.g. 350')}${inp('lp', 'Protein (g)', 'pro', 'e.g. 18')}</div>
     <p class="note" style="margin:12px 0 0"><b>If listed</b> (leave empty if not)</p>
@@ -1056,7 +1056,7 @@ const A_LIST = [
   { u: 'Rice, white, long-grain, regular, enriched, cooked', name: 'Basmati rice, cooked', g: 'Sides and staples', label: '1 cup (a baseball)', gr: 158, est: true, tags: 'rice', source: 'USDA cooked long-grain white rice, the closest match to basmati' },
   { u: 'Quinoa, cooked', name: 'Quinoa, cooked', g: 'Sides and staples', label: '½ cup (half a fist)', gr: 92.5 }];
 // search words for list foods whose USDA names don't use everyday words
-const XTAGS = { 'Tortillas, ready-to-bake or -fry, flour, refrigerated': 'wrap wraps', 'Bread, white, commercially prepared, toasted': 'toast', 'Bread, whole-wheat, commercially prepared, toasted': 'toast brown', 'Egg, whole, cooked, hard-boiled': 'boiled egg eggs', 'Fish, tuna, light, canned in water, drained solids': 'canned tuna', 'Mangos, raw': 'mango', 'Melons, cantaloupe, raw': 'melon', 'Ground turkey, cooked': 'turkey' };
+const XTAGS = { 'Candies, marshmallows': 'marshmallow guimauve thicken', 'Tortillas, ready-to-bake or -fry, flour, refrigerated': 'wrap wraps', 'Bread, white, commercially prepared, toasted': 'toast', 'Bread, whole-wheat, commercially prepared, toasted': 'toast brown', 'Egg, whole, cooked, hard-boiled': 'boiled egg eggs', 'Fish, tuna, light, canned in water, drained solids': 'canned tuna', 'Mangos, raw': 'mango', 'Melons, cantaloupe, raw': 'melon', 'Ground turkey, cooked': 'turkey' };
 const STARTER_MORE = [
   { name: 'Shepherd\'s pie', g: 'Meals', label: '1 serving (about 1 cup)', cal: 313, pro: 20.1, fat: 14, sod: 561, pot: 703, est: true, source: 'Estimate built from USDA parts: 2 oz cooked lean ground beef, ½ cup mashed potato, ¼ cup mixed vegetables. Homemade versions vary.' },
   { name: 'Spaghetti and meatballs', g: 'Meals', label: '1 bowl (1 cup pasta, 4 meatballs, sauce)', cal: 475, pro: 19.8, fat: 20, sod: 1239, pot: 699, est: true, source: 'Estimate built from USDA parts: 1 cup cooked pasta, 4 frozen Italian meatballs, ½ cup marinara sauce.' },
@@ -1101,7 +1101,9 @@ const STARTER_MORE = [
   { name: 'Frozen mixed fruit', g: 'Fruit and vegetables', label: '1 cup frozen', cal: 70, pro: 1, est: true, source: 'Estimate from USDA strawberries, mango and peaches, unsweetened. Check your bag.' },
   ['Melons, cantaloupe, raw', 'Fruit and vegetables', '1 cup cubes', 160],
   ['Cinnamon buns, frosted (includes honey buns)', 'Breads and baking', '1 bun', 65], ['Croissants, butter', 'Breads and baking', '1 medium croissant', 57], ['Bread, white, commercially prepared, toasted', 'Breads and baking', '1 slice', 25],
-  ['Snacks, rice cakes, brown rice, plain, unsalted', 'Snacks', '1 rice cake (like Quaker plain)', 9]];
+  ['Snacks, rice cakes, brown rice, plain, unsalted', 'Snacks', '1 rice cake (like Quaker plain)', 9],
+  // marshmallows: ostomy diet sheets list them among foods that can thicken output (Alberta Health Services). USDA: 1 regular marshmallow is about 7.2 g
+  ['Candies, marshmallows', 'Snacks', '4 large marshmallows', 28.8]];
 
 // takeout and restaurant dishes: plain names, a regular portion, and search words (tags) so close matches are found
 const TAKEOUT = [
@@ -1279,7 +1281,11 @@ function bindOutputForm(root, o, p = '') {
   return () => { o.time = $('#' + p + 'otm', root).value || o.time; o.note = $('#' + p + 'ont', root).value.trim(); const ml = num($('#' + p + 'oml', root).value); o.ml = ml > 0 ? Math.round(ml) : null;
     if (!o.score) { $('#' + p + 'oerr', root).textContent = 'Pick a consistency.'; return false; } return true; };
 }
-let draftOut = null;
+let draftOut = null, lastOut = null, lastQuick = null, justAdded = null;
+const agoText = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'just now' : m === 1 ? 'a minute ago' : `${m} minutes ago`; };
+// the tile you just tapped shows a tick for a few seconds, so it's clear the tap counted
+function markAdded(id) { justAdded = { id, until: Date.now() + 6000 }; setTimeout(() => { if (justAdded && justAdded.until <= Date.now()) { justAdded = null; document.querySelectorAll('.tile.got').forEach(t => t.classList.remove('got')); } }, 6100); }
+const gotCls = id => !editMenu && justAdded && justAdded.id === id && justAdded.until > Date.now() ? ' got' : '';
 function renderOutput() {
   const isToday = day === todayStr();
   if (!draftOut || draftOut.date !== day) draftOut = { date: day, time: isToday ? nowTime() : '12:00', score: null, why: null, full: null, ml: null, feel: null, note: '' };
@@ -1288,7 +1294,8 @@ function renderOutput() {
     <h1>Output<span class="d">${esc(isToday ? 'Today, ' + longDate(day) : longDate(day))}</span></h1>
     <button class="ic" data-a="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>${icon.fwd}</button>
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>
-    <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 0">Tap the consistency and it's saved. To change the time or add details, do that first, or tap "Add details" after.</p>${outputForm(draftOut)}<button class="go alt" id="osave">Save with the 1 to 10 score</button></section>`;
+    ${isToday ? '' : `<div class="banner"><span>You're looking at a past day. Anything you log goes on ${esc(shortDate(day))}.</span><button data-a="today">Back to today</button></div>`}
+    <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 0">Tap the consistency and it's saved. To change the time or add details, do that first, or tap "Change" after.</p>${outputForm(draftOut)}<button class="go alt" id="osave">Save with the 1 to 10 score</button></section>`;
   h += `<div class="mh"><span role="heading" aria-level="2">Logged</span><small>tap one to change or remove it</small></div>`;
   h += days.length ? days.map(d => { const L = S.outputs.filter(o => o.date === d).sort((a, b) => a.time < b.time ? 1 : -1);
     return `<div class="mh" style="margin-top:10px;font-size:calc(var(--u)*13.5);color:var(--mut)"><span role="heading" aria-level="2">${esc(d === todayStr() ? 'Today' : shortDate(d))}</span><small>${L.length} ${L.length === 1 ? 'time' : 'times'}${outMl(d).n ? ` · <b class="omt">${outMlText(outMl(d))}</b>` : ''}</small></div><div class="ls">${L.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}${outBits(o) || o.note ? `<small>${[outBits(o), esc(o.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="score" aria-label="${o.score} on the 1 to 10 scale">${o.score}<small>/10</small></span></button>`).join('')}</div>`; }).join('')
@@ -1296,10 +1303,14 @@ function renderOutput() {
   h += `<section class="card" style="margin-top:16px"><b>Look for patterns</b><p class="note" style="margin:6px 0 8px">The ${PAT_NAME} tab works this out on your phone: how output is changing, your better and harder days, and foods worth a look.</p><button class="go alt" data-tab="patterns">Open ${PAT_NAME}</button></section><div class="center"><button class="lk" data-a="outputOff" style="color:var(--mut);font-size:calc(var(--u)*14)">Stop tracking output</button></div>`;
   paint(h + tabBar());
   const get = bindOutputForm($('#oform'), draftOut);
-  const saveOut = () => { if (!get()) return; const o = { id: uid(), ...draftOut }; S.outputs = S.outputs || []; S.outputs.push(o); save(); draftOut = null; render(); toast(`Saved: ${consOf(o.score).toLowerCase()}`, () => { S.outputs = S.outputs.filter(x => x.id !== o.id); save(); render(); }, () => outputSheet(o.id), 'Add details'); };
-  $('#osave').onclick = saveOut;
+  const saveOut = again => { if (!get()) return;
+    // a second tap soon after looks like a slip: ask before logging another emptying
+    if (again !== true && lastOut && Date.now() - lastOut.at < 5 * 60000 && (S.outputs || []).some(x => x.id === lastOut.id && x.date === draftOut.date)) {
+      const was = lastOut.id; return toast(`You logged an emptying ${agoText(lastOut.at)}. Log another one?`, null, () => saveOut(true), 'Log another', [['Change that one', () => outputSheet(was)]]); }
+    const o = { id: uid(), ...draftOut }; S.outputs = S.outputs || []; S.outputs.push(o); save(); draftOut = null; render(); toast(`Saved: ${consOf(o.score).toLowerCase()}`, () => { S.outputs = S.outputs.filter(x => x.id !== o.id); save(); render(); }, () => outputSheet(o.id), 'Change'); lastOut = { id: o.id, at: Date.now() }; };
+  $('#osave').onclick = () => saveOut();
   // one tap: picking a consistency saves straight away, with any time or details already chosen
-  $('#oform').querySelectorAll('[data-cw]').forEach(b => b.addEventListener('click', saveOut));
+  $('#oform').querySelectorAll('[data-cw]').forEach(b => b.addEventListener('click', () => saveOut()));
 }
 function outputSheet(id) {
   const o0 = S.outputs.find(x => x.id === id); if (!o0) return;
@@ -1332,7 +1343,7 @@ function results() {
   const lh = searchList(q, 12);
   const { full, close } = LIST ? ideaSearch(q) : { full: [], close: [] };
   const row = x => `<button class="row" data-idea="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
-  return `<div class="res">${hit.map(f => `<button class="row" data-tap="${f.id}"><span>${esc(f.name)}<small>${f.once || f.removed ? 'Had before' : 'On my menu'} · ${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
+  return `<div class="res">${ownHead(hit, query.trim())}${hit.map(f => `<button class="row" data-tap="${f.id}"><span>${esc(f.name)}<small>${f.once || f.removed ? 'Had before' : 'On my menu'} · ${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
     ${full.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Food ideas and takeout</span><small>estimates</small></div>${full.map(row).join('')}` : ''}
     ${LIST ? (lh.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Food list</span><small>USDA</small></div>${lh.map(i => `<button class="row" data-list="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('')}` : '') : `<p class="note">${LISTERR ? 'The food list could not load. Your own foods still work.' : 'Loading the food list...'}</p>`}
     ${close.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">${lh.length ? 'Other ideas' : 'Close matches'}</span><small>pick the nearest one</small></div>${close.slice(0, lh.length ? 2 : 4).map(row).join('')}` : ''}
@@ -1351,10 +1362,21 @@ function ideaSearch(q) {
   const close = full.length ? [] : sc.filter(a => a[0] < w.length && a[0] >= Math.max(1, Math.ceil(w.length / 2))).map(a => a[1]).slice(0, 6);
   return { full, close };
 }
+// Canadian labels are often in French first (a barcode can bring back "grec" for Greek), so your foods match either language, with or without accents
+const FR_EN = { grec: 'greek', grecque: 'greek', yogourt: 'yogurt', yaourt: 'yogurt', fromage: 'cheese', lait: 'milk', pain: 'bread', beurre: 'butter', poulet: 'chicken', boeuf: 'beef', jambon: 'ham', dinde: 'turkey', porc: 'pork', oeuf: 'egg', oeufs: 'eggs', saumon: 'salmon', thon: 'tuna',
+  pomme: 'apple', pommes: 'apples', fraise: 'strawberry', fraises: 'strawberries', bleuet: 'blueberry', bleuets: 'blueberries', framboise: 'raspberry', framboises: 'raspberries', banane: 'banana', peche: 'peach', peches: 'peaches', poire: 'pear', citron: 'lemon', ananas: 'pineapple', mangue: 'mango',
+  chocolat: 'chocolate', vanille: 'vanilla', nature: 'plain', erable: 'maple', miel: 'honey', sucre: 'sugar', creme: 'cream', glacee: 'ice cream', soupe: 'soup', riz: 'rice', pates: 'pasta', cereales: 'cereal', craquelins: 'crackers', biscuits: 'cookies', gruau: 'oatmeal', avoine: 'oats',
+  arachide: 'peanut', arachides: 'peanuts', amande: 'almond', amandes: 'almonds', jus: 'juice', boisson: 'drink', proteine: 'protein', proteines: 'protein', legumes: 'vegetables', carotte: 'carrot', carottes: 'carrots', pois: 'peas', mais: 'corn', tomate: 'tomato', tomates: 'tomatoes', guimauve: 'marshmallow', guimauves: 'marshmallows' };
+const fold = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const findText = f => { const b = fold(f.name + ' ' + (f.aka || '')); return b + ' ' + b.split(/[^a-z']+/).map(x => FR_EN[x]).filter(Boolean).join(' '); };
+// search results come in two plain groups, so it's clear where each one comes from
+const srcHead = (t, n) => `<div class="mh" style="margin:10px 2px 2px"><span role="heading" aria-level="3">${t}</span><small>${n}</small></div>`;
+const ownHead = (own, q) => own.length ? srcHead('Your foods', 'saved on this phone') : srcHead('Your foods', `none match "${esc(q)}". Try another word or the brand.`);
+const listHead = n => n ? srcHead('Full food list', 'USDA, plain foods') : '';
 function searchOwn(q) {
-  const w = q.split(/\s+/).filter(Boolean);
-  return S.foods.filter(f => !f.sample || S.sample).filter(f => w.every(x => f.name.toLowerCase().includes(x)))
-    .map(f => [rank(f.name.toLowerCase(), w) + (f.once || f.removed ? 20 : 0), f]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
+  const w = fold(q).split(/\s+/).filter(Boolean);
+  return S.foods.filter(f => !f.sample || S.sample).filter(f => { const hay = findText(f); return w.every(x => hay.includes(x)); })
+    .map(f => [rank(fold(f.name), w) + (f.once || f.removed ? 20 : 0), f]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
 }
 // lower is better: starts with the word, whole-word matches, plain everyday forms, shorter names
 function rank(nm, w) {
@@ -1409,11 +1431,13 @@ function snackPicks(tg, t) {
   if (!L.length) return [];
   const k = (snackShift * 3) % L.length; return L.slice(k).concat(L.slice(0, k)).slice(0, 3);
 }
-function logSnack(id) {
+function logSnack(id, again) {
   const x = snackList().find(y => y.id === id); if (!x) return;
+  if (again !== true && lastQuick && lastQuick.id === 'snack:' + id && Date.now() - lastQuick.at < 3 * 60000 && S.log.some(y => y.id === lastQuick.eid && y.date === day)) {
+    const was = lastQuick.eid; return toast(`${x.name} is already on ${day === todayStr() ? 'today' : 'this day'}. You added it ${agoText(lastQuick.at)}. Add another?`, null, () => logSnack(id, true), 'Add another', [['Change it', () => entrySheet(was)]]); }
   const e = { id: uid(), date: day, time: defTime(), foodId: 'snack:' + x.id, name: x.name, portion: x.parts.length ? x.parts.map(p => `${p.portion} ${p.name.toLowerCase()}`).join(' + ') : '2', mult: 1, cal: x.cal, pro: x.pro, est: !!x.est, notes: [] };
   if (x.fat != null) e.fat = x.fat; if (x.parts.length) { e.sod = x.sod; e.pot = x.pot; if (x.parts.every(p => p.mg != null)) e.mg = x.mg; }
-  S.log.push(e); save(); render();
+  S.log.push(e); save(); lastQuick = { id: 'snack:' + id, eid: e.id, at: Date.now() }; render();
   toast(`Added ${x.name}`, () => { S.log = S.log.filter(y => y.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change');
 }
 const snackCard = x => `<button data-snack="${x.id}"><b>${esc(x.name)}</b><small>${esc(x.how)}</small><span><em class="ec">${x.est ? '~' : ''}${fmt(x.cal)} cal</em> · <em class="ep">${fmt(x.pro)} g protein</em></span></button>`;
@@ -1839,13 +1863,13 @@ function buildAmount(bid, eid, st, p) {
 }
 function buildPick(bid, eid, st, slot) {
   const B = BUILDERS[bid], label = B.slots.find(x => x[0] === slot)[1];
-  openSheet(`<h2>Add to the ${esc(B.what)}</h2><p class="sub">${label}: search your foods and the food list.</p>
+  openSheet(`<h2>Add to the ${esc(B.what)}</h2><p class="sub">${label}. Looks in your own foods first, then the full food list.</p>
     <div class="srch">${icon.srch}<input id="sq" type="search" placeholder="Search" autocomplete="off" aria-label="Search for something to add"></div>
     <div id="sres"></div><div class="center"><button class="lk" id="back">Back to the ${esc(B.what)}</button></div>`, sh => {
     const draw = () => { const q = $('#sq', sh).value.trim().toLowerCase(); if (!q) { $('#sres', sh).innerHTML = ''; return; }
       const own = searchOwn(q).filter(f => !f.kind), lh = searchList(q, 10);
-      $('#sres', sh).innerHTML = own.map(f => `<button class="row" data-po="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')
-        + (LIST ? lh.map(i => `<button class="row" data-pl="${i}"><span>${esc(LISTP[i])}<small>Food list · ${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : ''); };
+      $('#sres', sh).innerHTML = ownHead(own, q) + own.map(f => `<button class="row" data-po="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')
+        + (LIST ? listHead(lh.length) + lh.map(i => `<button class="row" data-pl="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : ''); };
     $('#sq', sh).oninput = draw;
     $('#sres', sh).onclick = ev => { const b = ev.target.closest('[data-po],[data-pl]'); if (!b) return;
       const f = b.dataset.po ? food(b.dataset.po) : ensureListFood(+b.dataset.pl);
@@ -1929,20 +1953,25 @@ function ensureListFood(i) {
 
 /* ---------- logging ---------- */
 let toastTimer;
-function toast(msg, undo, addTo, addLabel = '+ Add to it') {
+function toast(msg, undo, addTo, addLabel = '+ Add to it', more = []) {
   if (!D.show.undoMessage && undo && !addTo) { return; }
   clearTimeout(toastTimer); const old = $('.toast'); old && old.remove();
   const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status');
-  el.innerHTML = `<span>${esc(msg)}</span><span style="display:flex">${addTo ? `<button data-t="add">${esc(addLabel)}</button>` : ''}${undo && D.show.undoMessage ? '<button data-t="undo">Undo</button>' : ''}</span>`;
+  el.innerHTML = `<span>${esc(msg)}</span><span style="display:flex">${more.map((m, i) => `<button data-t="m${i}">${esc(m[0])}</button>`).join('')}${addTo ? `<button data-t="add">${esc(addLabel)}</button>` : ''}${undo && D.show.undoMessage ? '<button data-t="undo">Undo</button>' : ''}</span>`;
   const u = el.querySelector('[data-t=undo]'); if (u) u.onclick = () => { undo(); el.remove(); };
   const a = el.querySelector('[data-t=add]'); if (a) a.onclick = () => { el.remove(); addTo(); };
+  more.forEach((m, i) => { el.querySelector(`[data-t=m${i}]`).onclick = () => { el.remove(); m[1](); }; });
   document.body.appendChild(el); toastTimer = setTimeout(() => el.remove(), addTo ? 12000 : 10000);
 }
-function quickLog(id) {
+function quickLog(id, again) {
   const f = food(id); if (!f) return;
   if (isBuild(f.kind)) return buildSheet(f.kind);
+  // the same food tapped again within 3 minutes: ask first, since a second tap is usually a slip
+  if (again !== true && lastQuick && lastQuick.id === id && Date.now() - lastQuick.at < 3 * 60000 && S.log.some(x => x.id === lastQuick.eid && x.date === day)) {
+    const was = lastQuick.eid; markAdded(id); document.querySelectorAll(`.tile[data-tap="${CSS.escape(id)}"]`).forEach(t => t.classList.add('got'));
+    return toast(`${f.name} is already on ${day === todayStr() ? 'today' : 'this day'}. You added it ${agoText(lastQuick.at)}. Add another?`, null, () => quickLog(id, true), 'Add another', [['Change it', () => entrySheet(was)]]); }
   const e = makeEntry(f, isLeft(f) ? leftOf(f) || 1 : 1, f.usual || 'usual amount', day, defTime());
-  S.log.push(e); save(); query = ''; render();
+  S.log.push(e); save(); query = ''; lastQuick = { id, eid: e.id, at: Date.now() }; markAdded(id); render();
   toast(`Added ${f.name}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change');
 }
 
@@ -1954,6 +1983,14 @@ addEventListener('scroll', pinCheck, { passive: true });
 function paint(html) { const app = $('#app'), ae = document.activeElement, inApp = ae && app.contains(ae) && ae !== app, k = inApp ? focusKey(ae) : null;
   app.innerHTML = html; document.body.classList.toggle('srching', tab === 'today' && !!query.trim()); pinCheck(); if (k) { const el = app.querySelector(k); if (el) el.focus({ preventScroll: true }); } }
 /* ---------- sheets ---------- */
+// iPhone keyboard: keep an open window above the keyboard, so search results aren't hidden behind it
+function fitSheet() { const sh = document.querySelector('#layer .sh'), vv = window.visualViewport; if (!sh || !vv) return;
+  const kb = Math.max(0, innerHeight - (vv.offsetTop + vv.height));
+  if (kb > 80) { sh.style.bottom = kb + 'px'; sh.style.maxHeight = Math.max(240, vv.height - 12) + 'px'; } else { sh.style.bottom = ''; sh.style.maxHeight = ''; } }
+if (window.visualViewport) { visualViewport.addEventListener('resize', fitSheet); visualViewport.addEventListener('scroll', fitSheet); }
+// tapping into a search box in a window lifts it to the top, so the results below it have room
+document.addEventListener('focusin', ev => { const t = ev.target; if (!t.matches || !t.matches('.sh input[type=search]')) return;
+  setTimeout(() => { fitSheet(); const sh = t.closest('.sh'); if (!sh) return; const d = t.getBoundingClientRect().top - sh.getBoundingClientRect().top - 52; if (d > 0) sh.scrollTop += d; }, 320); });
 let sheetOpener = null, sheetBack = null;
 // back: for a step inside another window (an ingredient's amount, a search). Its Close becomes Back, and closing it any way returns there
 function openSheet(html, bind, back) {
@@ -2227,8 +2264,8 @@ function addToSheet(eid, q) {
       const own = v ? searchOwn(v).sort((a, b) => (groupOf(b) === 'Add-ons') - (groupOf(a) === 'Add-ons'))
         : menuFoods().filter(f => groupOf(f) === 'Add-ons').sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name));
       const lh = v ? searchList(v, 10) : [];
-      $('#ares', sh).innerHTML = !v && own.length ? `<div class="mh" style="margin:6px 2px"><span role="heading" aria-level="2">Your add-ons</span><small>tap one, or search above</small></div><div class="chips">${(!v && own.length > 12 && !allAdd ? own.slice(0, 12) : own).map(f => `<button class="chip" data-pick="${f.id}">${esc(f.name)}<span>${esc(f.usual || '')}</span></button>`).join('')}${!v && own.length > 12 && !allAdd ? `<button class="chip" id="addall">Show all ${own.length}</button>` : ''}</div>` : v ? `<div class="res">${own.map(f => `<button class="row" data-pick="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
-        ${LIST ? lh.map(i => `<button class="row" data-pickl="${i}"><span>${esc(LISTP[i])}<small>Food list · ${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>` : '';
+      $('#ares', sh).innerHTML = !v && own.length ? `<div class="mh" style="margin:6px 2px"><span role="heading" aria-level="2">Your add-ons</span><small>tap one, or search above</small></div><div class="chips">${(!v && own.length > 12 && !allAdd ? own.slice(0, 12) : own).map(f => `<button class="chip" data-pick="${f.id}">${esc(f.name)}<span>${esc(f.usual || '')}</span></button>`).join('')}${!v && own.length > 12 && !allAdd ? `<button class="chip" id="addall">Show all ${own.length}</button>` : ''}</div>` : v ? `<div class="res">${ownHead(own, v)}${own.map(f => `<button class="row" data-pick="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
+        ${LIST ? listHead(lh.length) + lh.map(i => `<button class="row" data-pickl="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>` : '';
       const aa = $('#addall', sh); if (aa) aa.onclick = () => { allAdd = true; draw(); };
       sh.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => partAmount(e, food(b.dataset.pick), v));
       sh.querySelectorAll('[data-pickl]').forEach(b => b.onclick = () => partAmount(e, ensureListFood(+b.dataset.pickl), v));
@@ -2277,8 +2314,8 @@ function recipeSheet(name) {
     const keep = () => { r.name = $('#rn', sh).value; r.servings = $('#rs', sh).value; };
     const draw = () => { const v = $('#rq', sh).value.trim().toLowerCase(); if (!v) { $('#rres', sh).innerHTML = ''; return; }
       const own = searchOwn(v).filter(f => !f.kind).slice(0, 5), lh = LIST ? searchList(v, 10) : [], ids = ideaSearch(v).full.slice(0, 3);
-      $('#rres', sh).innerHTML = `<div class="res">${own.map(f => `<button class="row" data-rp="${f.id}"><span>${esc(f.name)}<small>Your food · ${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}${ids.map(x => `<button class="row" data-ri="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')}
-        ${LIST ? lh.map(i => `<button class="row" data-rpl="${i}"><span>${esc(LISTP[i])}<small>Food list · ${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>`;
+      $('#rres', sh).innerHTML = `<div class="res">${ownHead(own, v)}${own.map(f => `<button class="row" data-rp="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}${ids.map(x => `<button class="row" data-ri="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`).join('')}
+        ${LIST ? listHead(lh.length) + lh.map(i => `<button class="row" data-rpl="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>`;
       sh.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { keep(); recipeAmount(food(b.dataset.rp)); });
       sh.querySelectorAll('[data-ri]').forEach(b => b.onclick = () => { keep(); const x = ideaItems().find(y => y.k === +b.dataset.ri); if (!x) return; addIdea(x); const f = S.foods.find(z => z.name.toLowerCase() === x.name.toLowerCase()); if (f) { f.once = true; save(); recipeAmount(f); } });
       sh.querySelectorAll('[data-rpl]').forEach(b => b.onclick = () => { keep(); recipeAmount(ensureListFood(+b.dataset.rpl, true)); }); };
@@ -2531,6 +2568,8 @@ function foodSheet(id, presetName, presetGroup) {
     };
     const commit = x => {
       if (isNew) { const nf = { id: uid(), ...x, once: st.once }; S.foods.push(nf); return nf; }
+      // a renamed food (like a barcode name in French) can still be found by its old name
+      if (x.name !== f.name && !fold(f.aka || '').includes(fold(f.name))) f.aka = [f.aka, f.name].filter(Boolean).join(' · ').slice(-200);
       Object.assign(f, x); ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (x[k] === undefined) delete f[k]; }); return f;
     };
     $('#save', sh).onclick = () => { const x = collect(); if (!x) return; const nf = commit(x); fillFoodMg(nf); save(); query = ''; closeSheet(); render(); toast(isNew ? `Saved ${nf.name}` : 'Saved'); };
@@ -2552,7 +2591,7 @@ function editTile(id) {
 }
 function helpSheet() {
   openSheet(`<h2>How this app works</h2><div class="help">
-    <h3>Add what you eat</h3><p>Open a section of <b>My menu</b> and tap a food. It goes on today at your usual amount. A message at the bottom lets you <b>Change</b> it (amount, toppings, notes) or <b>Undo</b>.</p>
+    <h3>Add what you eat</h3><p>Open a section of <b>My menu</b> and tap a food. It goes on today at your usual amount. A message at the bottom lets you <b>Change</b> it (amount, toppings, notes) or <b>Undo</b>, and the box shows a tick. Tap the same food again within 3 minutes and the app asks before adding a second one.</p>
     <p>Not on your menu? Type in the <b>search</b> box. It looks through your foods, about 8,000 everyday foods and common takeout dishes, and shows the closest match. If nothing fits, add it as a new food.</p>
     <h3>Build a meal</h3><p>Eggs, salads, pasta, rice bowls, sandwiches, tacos, plates, smoothies and more. Tick what went in and the app adds it up. Your last choices start ticked. Save a combination you have often as its own menu button.</p>
     <h3>Change something you logged</h3><p>Tap it under <b>Today so far</b> to change the amount, time or notes, add a topping, or remove it.</p>
@@ -2755,7 +2794,7 @@ app.addEventListener('click', e => {
     return;
   }
   const gp = e.target.closest('[data-grp]'); if (gp) { const g = gp.dataset.grp, was = (S.openGroups || []).includes(g); S.openGroups = was ? [] : [g]; save(); render(); if (!was) { const el = document.querySelector(`.gh[data-grp="${CSS.escape(g)}"]`); el && el.scrollIntoView({ block: 'nearest' }); } return; }
-  const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; viewDay = null; patView = null; if (tab === 'week') weekEnd = day; render(); window.scrollTo(0, 0); return; }
+  const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; viewDay = null; if (tab === 'today') { day = todayStr(); query = ''; } patView = null; if (tab === 'week') weekEnd = day; render(); window.scrollTo(0, 0); return; }
   const srcb = e.target.closest('[data-src]'); if (srcb) return sourcesSheet(srcb.dataset.src, tab === 'week' && viewDay ? viewDay : day);
   const snk = e.target.closest('[data-snack]'); if (snk) return logSnack(snk.dataset.snack);
   const dkb = e.target.closest('[data-drink]'); if (dkb) return drinkSheet(null, dkb.dataset.drink);
