@@ -1341,9 +1341,20 @@ function outputSheet(id) {
 }
 /* ---------- B1 (A, 2026-12-10): "Took something". A med or thickener (Imodium, psyllium...) named once, then tapped with an amount.
    Only for spotting patterns: the app never lists, suggests or doses anything. S.medTypes = [{id, name, amt, unit}], S.meds = [{id, date, time, typeId, name, amt, unit, note}] ---------- */
-const MED_AMTS = [[.5, '½'], [1, '1'], [1.5, '1½'], [2, '2'], [3, '3']], MED_UNITS = ['tablet', 'capsule', 'tsp', 'tbsp', 'sachet', 'scoop', 'mL', 'dose'];
-const medAmtTxt = n => (MED_AMTS.find(x => x[0] === n) || [0, String(n)])[1];
-const medAmt = m => { const n = m.amt || 1, u = m.unit || 'dose'; return `${medAmtTxt(n)} ${n > 1 && !/^(tsp|tbsp|mL)$/.test(u) ? u + 's' : u}`; };
+// A (2026-12-10): the amount is a typed number, and the unit is picked from a list (or typed under Other)
+const MED_UNITS = ['tablet', 'capsule', 'mg', 'mL', 'drop', 'gummy', 'tsp', 'tbsp', 'sachet', 'scoop', 'puff', 'dose'];
+const medNum = n => String(Math.round(n * 1000) / 1000);
+const medUnitWord = (u, n) => n === 1 || !MED_UNITS.includes(u) || /^(mg|mL|tsp|tbsp)$/.test(u) ? u : u === 'gummy' ? 'gummies' : u + 's';
+const medAmt = m => { const n = m.amt || 1, u = m.unit || 'dose'; return `${medNum(n)} ${medUnitWord(u, n)}`; };
+// the amount and unit fields, shared by "Took" and the schedule; read them back with medAmtRead
+const medAmtFields = (p, amt, unit) => { const oth = unit && !MED_UNITS.includes(unit);
+  return `<label class="f" for="${p}n">How much</label><input class="in" id="${p}n" inputmode="decimal" value="${amt > 0 ? medNum(amt) : ''}" placeholder="A number, like 2 or 0.5" style="max-width:200px">
+    <label class="f">Of what</label><div class="chips" id="${p}u">${MED_UNITS.map(u => `<button class="chip" data-u="${u}" aria-pressed="${unit === u}">${u}</button>`).join('')}<button class="chip" data-u="" aria-pressed="${oth}">Other</button></div>
+    <input class="in" id="${p}o" maxlength="20" placeholder="Type the unit, like patch or spray" value="${oth ? esc(unit) : ''}" ${oth ? '' : 'hidden'} style="margin-top:6px">`; };
+function medAmtBind(sh, p) {
+  $('#' + p + 'u', sh).onclick = ev => { const b = ev.target.closest('[data-u]'); if (!b) return; sh.querySelectorAll(`#${p}u [data-u]`).forEach(x => x.setAttribute('aria-pressed', x === b)); const o = $('#' + p + 'o', sh); o.hidden = b.dataset.u !== ''; if (!o.hidden) o.focus(); };
+}
+const medAmtRead = (sh, p) => { const b = sh.querySelector(`#${p}u [aria-pressed=true]`), o = $('#' + p + 'o', sh); return { amt: num($('#' + p + 'n', sh).value), unit: b ? (b.dataset.u || o.value.trim()) : '' }; };
 const medTypes = () => S.medTypes || [];
 const medsOn = d => (S.meds || []).filter(m => m.date === d).sort((a, b) => a.time < b.time ? -1 : 1);
 const medRow = m => `<button class="row" data-med="${m.id}"><span><span class="t">${time12(m.time)}</span>Took ${esc(m.name)}<small>${esc(medAmt(m))}${m.note ? ' · ' + esc(m.note) : ''}</small></span></button>`;
@@ -1382,21 +1393,16 @@ function medSheet(id, typeId) {
   const e0 = id ? S.meds.find(m => m.id === id) : null, t = medTypes().find(x => x.id === (e0 ? e0.typeId : typeId));
   if (!e0 && !t) return;
   const m = e0 ? { ...e0 } : { typeId: t.id, name: t.name, amt: t.amt || 1, unit: t.unit || 'tablet', date: day, time: defTime(), note: '' };
-  const other = () => !MED_AMTS.some(x => x[0] === m.amt);
   openSheet(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>Took ${esc(m.name)}</h2>${e0 ? '<button class="lk red" id="mddel" style="flex:none;padding-top:2px">Remove</button>' : ''}</div><p class="sub">${esc(m.date === todayStr() ? 'Today, ' + longDate(m.date) : longDate(m.date))}</p>
-    <label class="f">How much</label><div class="chips" id="mda">${MED_AMTS.map(([v, l]) => `<button class="chip" data-v="${v}" aria-pressed="${m.amt === v}">${l}</button>`).join('')}<button class="chip" data-v="o" aria-pressed="${other()}">Other</button></div>
-    <input class="in" id="mdo" inputmode="decimal" placeholder="Type an amount, like 4 or 0.25" value="${other() ? m.amt : ''}" ${other() ? '' : 'hidden'} style="margin-top:6px">
-    <label class="f">Of what</label><div class="chips" id="mdu">${MED_UNITS.map(u => `<button class="chip" data-u="${u}" aria-pressed="${m.unit === u}">${u}</button>`).join('')}</div>
+    ${medAmtFields('md', m.amt, m.unit)}
     <label class="f" for="mdt">Time</label><input class="in" id="mdt" type="time" value="${esc(m.time)}">
     <label class="f" for="mdn">Note (optional)</label><input class="in" id="mdn" value="${esc(m.note || '')}" placeholder="Anything worth remembering">
     <p class="err" id="mderr" role="alert"></p><button class="go" id="mdok">${e0 ? 'Save changes' : 'Save'}</button>`, sh => {
-    const sync = () => { sh.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === 'o' ? other() : m.amt === +b.dataset.v)); sh.querySelectorAll('[data-u]').forEach(b => b.setAttribute('aria-pressed', m.unit === b.dataset.u)); };
-    $('#mda', sh).onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; const o = $('#mdo', sh);
-      if (b.dataset.v === 'o') { o.hidden = false; o.focus(); m.amt = num(o.value) > 0 ? num(o.value) : NaN; } else { o.hidden = true; o.value = ''; m.amt = +b.dataset.v; } sync(); };
-    $('#mdo', sh).oninput = ev => { m.amt = num(ev.target.value) > 0 ? num(ev.target.value) : NaN; };
-    $('#mdu', sh).onclick = ev => { const b = ev.target.closest('[data-u]'); if (!b) return; m.unit = b.dataset.u; sync(); };
+    medAmtBind(sh, 'md');
     $('#mdok', sh).onclick = () => {
-      if (!(m.amt > 0)) { $('#mderr', sh).textContent = 'Pick or type an amount.'; return; }
+      Object.assign(m, medAmtRead(sh, 'md'));
+      if (!(m.amt > 0)) { $('#mderr', sh).textContent = 'Type how much, as a number.'; return; }
+      if (!m.unit) { $('#mderr', sh).textContent = 'Pick what it\'s measured in, or type it under Other.'; return; }
       m.time = $('#mdt', sh).value || m.time; m.note = $('#mdn', sh).value.trim().slice(0, 120);
       const ty = medTypes().find(x => x.id === m.typeId); if (ty) { ty.amt = m.amt; ty.unit = m.unit; } // next time starts with this amount
       if (e0) { Object.assign(e0, m); save(); closeSheet(); render(); toast('Saved'); return; }
@@ -1411,8 +1417,7 @@ function medTypeSheet(id, back) {
   const sc = { on: !!(t && t.sched), times: t && t.sched ? t.sched.times.slice() : ['08:00'], amt: t && t.sched ? t.sched.amt : 1, unit: t && t.sched ? t.sched.unit : 'dose' };
   const schedHtml = () => !sc.on ? '' : `<div class="slh">Times each day</div>${sc.times.map((tm, i) => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input class="in" type="time" data-ti="${i}" value="${esc(tm)}" aria-label="Time ${i + 1}">${sc.times.length > 1 ? `<button class="lk red" data-tx="${i}" style="flex:none">Take off</button>` : ''}</div>`).join('')}
     <button class="chip add" id="mtadd">+ Add a time</button>
-    <label class="f">How much each time</label><div class="chips" id="mtam">${MED_AMTS.map(([v, l]) => `<button class="chip" data-v="${v}" aria-pressed="${sc.amt === v}">${l}</button>`).join('')}</div>
-    <label class="f">Of what</label><div class="chips" id="mtun">${MED_UNITS.map(u => `<button class="chip" data-u="${u}" aria-pressed="${sc.unit === u}">${u}</button>`).join('')}</div>
+    <div class="slh" style="margin-top:12px">Each time</div>${medAmtFields('ms', sc.amt, sc.unit)}
     <p class="note" style="margin:6px 2px 0">It shows on each day as planned, from today on. Tap Taken or Skip. This app can't send reminders, so use your phone's Clock or Reminders app for an alarm.</p>`;
   openSheet(`<h2>${t ? esc(t.name) : 'Name something you take'}</h2><p class="sub">${t ? 'Times you already logged keep their old name.' : 'A med, supplement or thickener, like Imodium, psyllium or CBD. Use any name that makes sense to you.'}</p>
     <label class="f" for="mtn">Name</label><input class="in" id="mtn" maxlength="40" value="${esc(t ? t.name : '')}" placeholder="e.g. Imodium">
@@ -1420,17 +1425,18 @@ function medTypeSheet(id, back) {
     <div id="mtsb">${schedHtml()}</div>
     <p class="err" id="mterr" role="alert"></p><button class="go" id="mtok">${t ? 'Save' : 'Save'}</button>
     ${t ? `<div class="center"><button class="lk red" id="mtdel">Take it off my list</button></div><p class="note center" style="margin:0">Times you already logged stay in your diary.</p>` : ''}`, sh => {
-    const n = $('#mtn', sh); if (!t) setTimeout(() => n.focus(), 50);
-    const grab = () => sh.querySelectorAll('[data-ti]').forEach(x => { sc.times[+x.dataset.ti] = x.value || sc.times[+x.dataset.ti]; });
-    const redraw = () => { $('#mtsb', sh).innerHTML = schedHtml(); sh.querySelectorAll('#mtsc [data-sc]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.sc === '1') === sc.on)); };
+    const n = $('#mtn', sh); if (!t) setTimeout(() => n.focus(), 50); if (sc.on) medAmtBind(sh, 'ms');
+    const grab = () => { sh.querySelectorAll('[data-ti]').forEach(x => { sc.times[+x.dataset.ti] = x.value || sc.times[+x.dataset.ti]; }); if ($('#msu', sh)) { const r = medAmtRead(sh, 'ms'); sc.amt = r.amt; sc.unit = r.unit; } };
+    const redraw = () => { $('#mtsb', sh).innerHTML = schedHtml(); if (sc.on) medAmtBind(sh, 'ms'); sh.querySelectorAll('#mtsc [data-sc]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.sc === '1') === sc.on)); };
     $('#mtsc', sh).onclick = ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; grab(); sc.on = b.dataset.sc === '1'; redraw(); };
     $('#mtsb', sh).onclick = ev => { grab();
       if (ev.target.closest('#mtadd')) { sc.times.push(sc.times.length === 1 ? '20:00' : '12:00'); return redraw(); }
       const x = ev.target.closest('[data-tx]'); if (x) { sc.times.splice(+x.dataset.tx, 1); return redraw(); }
-      const v = ev.target.closest('[data-v]'); if (v) { sc.amt = +v.dataset.v; return redraw(); }
-      const u = ev.target.closest('[data-u]'); if (u) { sc.unit = u.dataset.u; return redraw(); } };
+ };
     $('#mtok', sh).onclick = () => { grab(); const v = n.value.trim(); if (!v) { $('#mterr', sh).textContent = 'Type a name.'; return; }
       if (medTypes().some(x => x !== t && x.name.toLowerCase() === v.toLowerCase())) { $('#mterr', sh).textContent = 'That name is already on your list.'; return; }
+      if (sc.on && !(sc.amt > 0)) { $('#mterr', sh).textContent = 'Type how much each time, as a number.'; return; }
+      if (sc.on && !sc.unit) { $('#mterr', sh).textContent = 'Pick what it\'s measured in, or type it under Other.'; return; }
       const times = [...new Set(sc.times.filter(Boolean))].sort();
       const sched = sc.on && times.length ? { times, amt: sc.amt, unit: sc.unit, from: t && t.sched ? t.sched.from : todayStr() } : null;
       S.medTypes = medTypes();
