@@ -1275,14 +1275,17 @@ const WHY = ['It was full or needed to', 'Just convenient'];
 const outMl = d => { const L = (S.outputs || []).filter(o => o.date === d), M = L.filter(o => o.ml > 0); return { ml: M.reduce((a, o) => a + o.ml, 0), n: M.length, all: L.length }; };
 const outMlText = m => !m.n ? '' : `${mlText(m.ml)} measured${m.n < m.all ? ` (${m.n} of ${m.all} times)` : ''}`;
 const outBits = o => [o.why, o.full, o.ml ? o.ml + ' mL' : '', o.feel].filter(Boolean).map(esc).join(' · ');
-function outputForm(o, p = '') {
-  return `<label class="f">Consistency (required)</label>
+function outputForm(o, p = '', timeFirst = false) {
+  const tm = `<label class="f" for="${p}otm">Time</label><input class="in" id="${p}otm" type="time" value="${esc(o.time)}">`;
+  // O1/R1 (A, 2026-12-11): when logging, the time comes first and is quick to nudge, for catching up at the end of a day
+  const tmFirst = `<label class="f" for="${p}otm">When</label><div class="otm"><input class="in" id="${p}otm" type="time" value="${esc(o.time)}"><span class="chips"><button class="chip" type="button" data-tn="-30">30 min earlier</button><button class="chip" type="button" data-tn="now">Now</button></span></div>`;
+  return `${timeFirst ? tmFirst : ''}<label class="f">Consistency (required)</label>
     <div class="chips" id="${p}cw">${CONS.map(([w, n]) => `<button class="chip" data-cw="${n}" aria-pressed="${consOf(o.score) === w}">${w}</button>`).join('')}</div>
     <details class="more" ${o.score && !CONS.some(c => c[1] === o.score) ? 'open' : ''}><summary>Fine-tune on a 1 to 10 scale (optional)</summary>
       <div class="scale" id="${p}sc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button class="chip" data-s="${n}" aria-pressed="${o.score === n}" aria-label="${n}${n === 1 ? ', watery' : n === 10 ? ', formed' : ''}">${n}</button>`).join('')}</div>
       <div class="ends"><span>1 watery</span><span>10 formed</span></div></details>
     <label class="f">Why you emptied (optional)</label><div class="chips" id="${p}owy">${WHY.map(x => `<button class="chip" data-wy="${x}" aria-pressed="${o.why === x}">${x}</button>`).join('')}</div>
-    <label class="f" for="${p}otm">Time</label><input class="in" id="${p}otm" type="time" value="${esc(o.time)}">
+    ${timeFirst ? '' : tm}
     <details class="more" ${o.full || o.feel || o.note || o.ml ? 'open' : ''}><summary>More details (optional)</summary>
       <label class="f">How full was the bag</label><div class="chips" id="${p}ofl">${FULL.map(x => `<button class="chip" data-fl="${x}" aria-pressed="${o.full === x}">${x}</button>`).join('')}</div><p class="note" style="margin:4px 2px 0">Stoma nurses usually suggest emptying at about half full, to prevent leaks (<a href="https://chelwest.nhs.uk/your-visit/patient-leaflets/medicine-services/discharge-information-for-ileostomy-patients" target="_blank" rel="noopener">Chelsea and Westminster NHS</a>).</p>
       <label class="f" for="${p}oml">Amount in mL, if you measure</label><input class="in" id="${p}oml" inputmode="numeric" value="${o.ml || ''}" placeholder="Leave empty if you don't">
@@ -1297,6 +1300,8 @@ function bindOutputForm(root, o, p = '') {
   root.querySelectorAll('[data-cw]').forEach(b => b.onclick = () => { o.score = +b.dataset.cw; sync(); });
   const tog = (attr, key) => root.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => { o[key] = o[key] === b.dataset[attr] ? null : b.dataset[attr]; root.querySelectorAll(`[data-${attr}]`).forEach(x => x.setAttribute('aria-pressed', o[key] === x.dataset[attr])); });
   tog('fl', 'full'); tog('fe', 'feel'); tog('wy', 'why');
+  root.querySelectorAll('[data-tn]').forEach(b => b.onclick = () => { const i = $('#' + p + 'otm', root); if (b.dataset.tn === 'now') i.value = nowTime();
+    else { const [h, m] = (i.value || nowTime()).split(':').map(Number), t = Math.max(0, h * 60 + m + +b.dataset.tn); i.value = `${pad(Math.floor(t / 60))}:${pad(t % 60)}`; } i.dispatchEvent(new Event('change', { bubbles: true })); });
   return () => { o.time = $('#' + p + 'otm', root).value || o.time; o.note = $('#' + p + 'ont', root).value.trim(); const ml = num($('#' + p + 'oml', root).value); o.ml = ml > 0 ? Math.round(ml) : null;
     if (!o.score) { $('#' + p + 'oerr', root).textContent = 'Pick a consistency.'; return false; } return true; };
 }
@@ -1314,7 +1319,8 @@ function renderOutput() {
     <button class="ic" data-a="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>${icon.fwd}</button>
     <button class="ic" data-a="settings" aria-label="Settings">${icon.gear}</button></header>
     ${isToday ? '' : `<div class="banner"><span>You're looking at a past day. Anything you log goes on ${esc(shortDate(day))}.</span><button data-a="today">Back to today</button></div>`}
-    <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 0">Tap the consistency and it's saved. To change the time or add details, do that first, or tap "Change" after.</p>${outputForm(draftOut)}<button class="go alt" id="osave">Save with the 1 to 10 score</button></section>`;
+    <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 8px">Tap the closest. You'll check the time and save it on the next screen. Catching up? You can add several, one after another.</p>
+      <div class="chips">${CONS.map(([w, n]) => `<button class="chip" data-ocw="${n}">${w}</button>`).join('')}</div></section>`;
   h += `<div class="mh"><span role="heading" aria-level="2">Logged</span><small>tap one to change or remove it</small></div>`;
   h += days.length ? days.map(d => { const L = (S.outputs || []).filter(o => o.date === d).sort((a, b) => a.time < b.time ? 1 : -1), Md = medsOn(d);
     const rows = [...L.map(o => ({ t: o.time, o })), ...Md.map(m => ({ t: m.time, m }))].sort((a, b) => a.t < b.t ? 1 : -1);
@@ -1322,15 +1328,31 @@ function renderOutput() {
     : `<div class="ls"><p class="empty">Nothing logged yet.</p></div>`;
   h += `<section class="card" style="margin-top:16px"><b>Look for patterns</b><p class="note" style="margin:6px 0 8px">The ${PAT_NAME} tab works this out on your phone: how output is changing, your better and harder days, and foods worth a look.</p><button class="go alt" data-tab="patterns">Open ${PAT_NAME}</button></section><div class="center"><button class="lk" data-a="outputOff" style="color:var(--mut);font-size:calc(var(--u)*14)">Stop tracking output</button></div>`;
   paint(h + tabBar());
-  const get = bindOutputForm($('#oform'), draftOut);
-  const saveOut = again => { if (!get()) return;
-    // a second tap soon after looks like a slip: ask before logging another emptying
-    if (again !== true && lastOut && Date.now() - lastOut.at < 5 * 60000 && (S.outputs || []).some(x => x.id === lastOut.id && x.date === draftOut.date)) {
-      const was = lastOut.id; return toast(`You logged an emptying ${agoText(lastOut.at)}. Log another one?`, null, () => saveOut(true), 'Log another', [['Change that one', () => outputSheet(was)]]); }
-    const o = { id: uid(), ...draftOut }; S.outputs = S.outputs || []; S.outputs.push(o); save(); draftOut = null; render(); toast(outSaved(o), () => { S.outputs = S.outputs.filter(x => x.id !== o.id); save(); render(); }, () => outputSheet(o.id), 'Change'); lastOut = { id: o.id, at: Date.now() }; };
-  $('#osave').onclick = () => saveOut();
-  // one tap: picking a consistency saves straight away, with any time or details already chosen
-  $('#oform').querySelectorAll('[data-cw]').forEach(b => b.addEventListener('click', () => saveOut()));
+  $('#oform').querySelectorAll('[data-ocw]').forEach(b => b.onclick = () => outAddSheet({ score: +b.dataset.ocw }));
+}
+/* O1 (A, 2026-12-11): tapping a consistency opens this form with the time filled in; nothing saves until Save.
+   R1: after Save it stays open, says what was saved, and is ready for the next one, keeping the last time so it's quick to nudge. */
+function outAddSheet(start = {}, done = []) {
+  const d = day, isT = d === todayStr();
+  // today starts at now; a past day starts at the last time used for it (or noon)
+  const o = { date: d, time: start.time || (isT ? nowTime() : draftOut && draftOut.date === d ? draftOut.time : '12:00'), score: start.score || null, why: null, full: null, ml: null, feel: null, note: '' };
+  const last = done[done.length - 1];
+  openSheet(`<h2>Log an emptying</h2><p class="sub">${esc(isT ? 'Today, ' + longDate(d) : longDate(d) + ' (a past day)')}</p>
+    ${last ? `<div class="osv" role="status"><span><b>✓ Saved${done.length > 1 ? ` ${done.length} so far` : ''}.</b> ${esc(time12(last.time))}, ${esc(consOf(last.score).toLowerCase())}${outWin(last) ? '. That\'s a win! 🎉' : '.'}<small>Add another below, or tap Done.</small></span><button class="lk" id="oundo">Undo</button></div>` : ''}
+    ${outputForm(o, 'a-', true)}<div class="stick"><button class="go" id="oadd" style="margin-top:0">Save</button></div>
+    <div class="center"><button class="lk" id="odone">${done.length ? 'Done' : 'Cancel'}</button></div>`, sh => {
+    const get = bindOutputForm(sh, o, 'a-');
+    let sure = false; const tmIn = $('#a-otm', sh);
+    tmIn.addEventListener('change', () => { sure = false; $('#oadd', sh).textContent = 'Save'; });
+    $('#oadd', sh).onclick = () => { if (!get()) return;
+      // one already logged within 5 minutes of this time looks like a slip: ask once
+      const near = (S.outputs || []).find(x => x.date === d && Math.abs(atMs(d, x.time) - atMs(d, o.time)) < 5 * 60000);
+      if (near && !sure) { sure = true; $('#a-oerr', sh).textContent = `You already logged one at ${time12(near.time)}. Tap Save again to add this one too, or change the time.`; $('#oadd', sh).textContent = 'Save this one too'; return; }
+      const x = { id: uid(), ...o }; S.outputs = S.outputs || []; S.outputs.push(x); save(); draftOut = { date: d, time: o.time }; lastOut = { id: x.id, at: Date.now() }; render();
+      outAddSheet({ time: o.time }, done.concat(x)); $('#layer .sh').scrollTop = 0; };
+    const u = $('#oundo', sh); if (u) u.onclick = () => { S.outputs = (S.outputs || []).filter(x => x.id !== last.id); save(); render(); outAddSheet({ time: last.time, score: last.score }, done.slice(0, -1)); toast('Taken back'); };
+    $('#odone', sh).onclick = () => { closeSheet(); if (done.length) toast(done.length === 1 ? outSaved(last) : `Saved ${done.length} emptyings`); };
+  });
 }
 function outputSheet(id) {
   const o0 = S.outputs.find(x => x.id === id); if (!o0) return;
@@ -2196,66 +2218,96 @@ function paint(html) { const app = $('#app'), ae = document.activeElement, inApp
 // iPhone keyboard: keep an open window above the keyboard, so search results aren't hidden behind it
 function fitSheet() { const sh = document.querySelector('#layer .sh'), vv = window.visualViewport; if (!sh || !vv) return;
   const kb = Math.max(0, innerHeight - (vv.offsetTop + vv.height));
-  if (kb > 80) { sh.style.bottom = kb + 'px'; sh.style.maxHeight = Math.max(240, vv.height - 12) + 'px'; } else { sh.style.bottom = ''; sh.style.maxHeight = ''; } }
+  const tall = sh.classList.contains('tall'); sh.classList.toggle('kbo', kb > 80);
+  if (kb > 80) { const h = Math.max(240, vv.height - 12) + 'px'; sh.style.bottom = kb + 'px'; sh.style.maxHeight = h; sh.style.height = tall ? h : ''; } else { sh.style.bottom = ''; sh.style.maxHeight = ''; sh.style.height = ''; } }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitSheet); visualViewport.addEventListener('scroll', fitSheet); }
 // tapping into a search box in a window lifts it to the top, so the results below it have room
 document.addEventListener('focusin', ev => { const t = ev.target; if (!t.matches || !t.matches('.sh input[type=search]')) return;
   setTimeout(() => { fitSheet(); const sh = t.closest('.sh'); if (!sh) return; const d = t.getBoundingClientRect().top - sh.getBoundingClientRect().top - 52; if (d > 0) sh.scrollTop += d; }, 320); });
-let sheetOpener = null, sheetBack = null;
-// back: for a step inside another window (an ingredient's amount, a search). Its Close becomes Back, and closing it any way returns there
+let sheetOpener = null;
+/* Steps (A, 2026-12-11): a window opened from inside another window is a step. Back, tapping outside, pulling the top bar
+   down or Escape all go back one step, with the earlier window as it was (search words and scroll kept), and never close the whole thing.
+   Only the first window has Close. sheetStack holds how to reopen each earlier step; sheetCur is the step on screen. */
+let sheetStack = [], sheetCur = null, sheetNext = null, sheetRestoring = false, sheetKeep = null;
+const sheetWrap = (name, f) => { const W = function (...a) { sheetNext = { fn: name, reopen: () => W(...a) }; return f.apply(this, a); }; return W; };
+// what to bring back when returning to a step: words typed in its search boxes, and how far it was scrolled
+const sheetSnap = sh => ({ q: [...sh.querySelectorAll('input[type=search][id]')].map(i => [i.id, i.value]).filter(x => x[1]), top: sh.scrollTop });
+// the page behind a window stays still, so scrolling a window on the iPhone never moves the page under it
+let lockY = 0;
+const lockPage = on => { const B = document.body; if (on === B.classList.contains('shlock')) return;
+  if (on) { lockY = scrollY; B.style.top = -lockY + 'px'; B.classList.add('shlock'); } else { B.classList.remove('shlock'); B.style.top = ''; scrollTo(0, lockY); } };
+// back: for a step inside another window that needs its own way back (with its choices so far). Its Close becomes Back
 function openSheet(html, bind, back) {
-  const ae = document.activeElement; if (!$('#layer').contains(ae)) sheetOpener = focusKey(ae);
-  closeSheet(true); const tt = $('.toast'); tt && tt.remove(); sheetBack = back || null;
-  const L = $('#layer');
-  L.innerHTML = `<div class="dim"></div><div class="sh" role="dialog" aria-modal="true"><div class="shtop" title="Drag down to close"><div class="grab" aria-hidden="true"></div><button class="shx">${back ? 'Back' : 'Close'}</button></div>${html}</div>`;
+  const ae = document.activeElement, L = $('#layer'), live = L.querySelector('.sh.on'), me = sheetNext || { fn: '?', reopen: null };
+  if (!L.contains(ae)) sheetOpener = focusKey(ae);
+  if (sheetRestoring) sheetRestoring = false;
+  else if (!live || !sheetCur) sheetStack = back ? [{ fn: '?', reopen: back }] : [];
+  else if (me.fn !== sheetCur.fn) { // a new step, or a return to an earlier one
+    const i = sheetStack.findIndex(x => x.fn === me.fn);
+    if (i >= 0) sheetStack = sheetStack.slice(0, i);
+    else sheetStack.push({ fn: sheetCur.fn, reopen: back || sheetCur.reopen, keep: sheetSnap(live) });
+  }
+  sheetCur = me;
+  const keep = sheetKeep; sheetKeep = null;
+  L.innerHTML = ''; const tt = $('.toast'); tt && tt.remove();
+  const isBack = sheetStack.length > 0;
+  L.innerHTML = `<div class="dim"></div><div class="sh" role="dialog" aria-modal="true"><div class="shtop" title="${isBack ? 'Drag down to go back' : 'Drag down to close'}">${isBack ? `<button class="shx shb" aria-label="Back one step"><span aria-hidden="true">‹ </span>Back</button>` : ''}<div class="grab" aria-hidden="true"></div>${isBack ? '' : '<button class="shx">Close</button>'}</div>${html}</div>`;
   const dim = L.querySelector('.dim'), sh = L.querySelector('.sh');
+  if (sh.querySelector('input[type=search]')) sh.classList.add('tall'); // windows with a search keep one height, so they don't jump as results change
+  lockPage(true);
   dim.onclick = () => dismissSheet();
   sh.querySelector('.shx').onclick = () => dismissSheet();
-  // only something typed counts as a change worth asking about before closing (taps on choices are quick to redo)
+  // only something typed counts as a change worth asking about before leaving (taps on choices are quick to redo)
   const mark = ev => { const t = ev.target; if (t && t.matches && t.matches('textarea, input:not([type=search]):not([type=file]):not([type=checkbox])')) sh.dataset.dirty = '1'; };
   sh.addEventListener('input', mark);
-  // drag the top bar (or the sheet, when it's scrolled to the top) down to close it, like a card on the phone
+  // drag the top bar down to go back or close, like a card on the phone. Only the bar: swiping the list always scrolls it
   const top = sh.querySelector('.shtop');
   let y0 = null, dy = 0;
-  const start = y => { y0 = y; dy = 0; sh.style.transition = 'none'; };
-  const move = y => { if (y0 == null) return; dy = Math.max(0, y - y0); sh.style.transform = dy ? `translateY(${dy}px)` : ''; };
   const end = () => { if (y0 == null) return; y0 = null; sh.style.transition = ''; sh.style.transform = ''; if (dy > 80) dismissSheet(); };
-  top.addEventListener('pointerdown', ev => { if (ev.target.closest('.shx')) return; top.setPointerCapture(ev.pointerId); start(ev.clientY); });
-  top.addEventListener('pointermove', ev => move(ev.clientY));
+  top.addEventListener('pointerdown', ev => { if (ev.target.closest('.shx')) return; top.setPointerCapture(ev.pointerId); y0 = ev.clientY; dy = 0; sh.style.transition = 'none'; });
+  top.addEventListener('pointermove', ev => { if (y0 == null) return; dy = Math.max(0, ev.clientY - y0); sh.style.transform = dy ? `translateY(${dy}px)` : ''; });
   top.addEventListener('pointerup', end); top.addEventListener('pointercancel', end);
-  sh.addEventListener('touchstart', ev => { if (ev.target.closest('.shtop')) return; y0 = sh.scrollTop <= 0 ? ev.touches[0].clientY : null; dy = 0; }, { passive: true });
-  sh.addEventListener('touchmove', ev => { if (y0 == null || ev.target.closest('.shtop')) return; const d = ev.touches[0].clientY - y0; if (d > 0) { sh.style.transition = 'none'; dy = d; sh.style.transform = `translateY(${d}px)`; } }, { passive: true });
-  sh.addEventListener('touchend', ev => { if (ev.target.closest('.shtop')) return; end(); });
-  requestAnimationFrame(() => { dim.classList.add('on'); sh.classList.add('on'); });
+  if (live || keep) { dim.classList.add('on'); sh.classList.add('on'); } // a step inside a window swaps in place, without sliding up again
+  else requestAnimationFrame(() => { dim.classList.add('on'); sh.classList.add('on'); });
   bind && bind(sh);
+  if (keep) { keep.q.forEach(([id, v]) => { const i = sh.querySelector('#' + CSS.escape(id)); if (i && !i.value) { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } });
+    sh.scrollTop = keep.top; requestAnimationFrame(() => { sh.scrollTop = keep.top; }); }
+  fitSheet();
   const first = sh.querySelector('h2');
   if (first) { first.id = first.id || 'sh-title'; sh.setAttribute('aria-labelledby', first.id); first.setAttribute('tabindex', '-1'); first.focus({ preventScroll: true }); }
   else sh.setAttribute('aria-label', 'Window');
 }
-// closing by Close, tapping outside, pulling down or Escape: ask first if something was changed
+// Back, Close, tapping outside, pulling down or Escape: ask first if something typed would be lost
 function dismissSheet() {
   const sh = $('#layer .sh'); if (!sh) return;
-  const leave = () => { if (sheetBack) { const b = sheetBack; sheetBack = null; return b(); } closeSheet(); };
-  // a second Close, tap outside or pull down while the question shows means leave
+  const leave = () => { if (!sheetStack.length) return closeSheet();
+    const b = sheetStack.pop(); sheetRestoring = true; sheetKeep = b.keep || null; const r = b.reopen && b.reopen();
+    if (sheetRestoring) { // the earlier step couldn't open again (it was removed): close instead
+      if (r && r.then) return r.then(() => { if (sheetRestoring) { sheetRestoring = false; sheetKeep = null; closeSheet(); } });
+      sheetRestoring = false; sheetKeep = null; closeSheet(); } };
+  // a second tap while the question shows means leave
   if (!sh.dataset.dirty || sh.querySelector('.lv')) return leave();
   const bar = document.createElement('div'); bar.className = 'lv'; bar.setAttribute('role', 'alertdialog'); bar.setAttribute('aria-label', 'Leave without saving?');
-  bar.innerHTML = '<span>Leave without saving your changes?</span><button type="button" class="lvk">Keep editing</button><button type="button" class="lvq">Leave</button>';
+  bar.innerHTML = `<span>${sheetStack.length ? 'Go back without saving your changes?' : 'Leave without saving your changes?'}</span><button type="button" class="lvk">Keep editing</button><button type="button" class="lvq">${sheetStack.length ? 'Go back' : 'Leave'}</button>`;
   sh.querySelector('.shtop').after(bar); sh.scrollTop = 0;
   bar.querySelector('.lvk').onclick = () => { bar.remove(); };
   bar.querySelector('.lvq').onclick = leave;
   bar.querySelector('.lvk').focus({ preventScroll: true });
 }
 function closeSheet(now) {
-  sheetBack = null;
+  sheetStack = []; sheetCur = null; sheetRestoring = false; sheetKeep = null;
   const L = $('#layer'); if (!L.innerHTML) return;
+  lockPage(false);
   if (now) { L.innerHTML = ''; return; }
   L.querySelector('.dim').classList.remove('on'); L.querySelector('.sh').classList.remove('on');
-  setTimeout(() => { L.innerHTML = ''; }, 220);
+  setTimeout(() => { if (!L.querySelector('.sh.on')) L.innerHTML = ''; }, 220);
   // put focus back on the button that opened the window (after any redraw)
   const k = sheetOpener; sheetOpener = null;
   setTimeout(() => { if ($('#layer .sh.on')) return; const el = k && $('#app').querySelector(k); if (el) el.focus({ preventScroll: true }); }, 0);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') dismissSheet(); });
+// every function that opens a window goes through sheetWrap, so a window knows which step it is
+addInSheet = sheetWrap('addInSheet', addInSheet); addToSheet = sheetWrap('addToSheet', addToSheet); againSheet = sheetWrap('againSheet', againSheet); boostSheet = sheetWrap('boostSheet', boostSheet); brandSheet = sheetWrap('brandSheet', brandSheet); browseSheet = sheetWrap('browseSheet', browseSheet); buildAmount = sheetWrap('buildAmount', buildAmount); buildChooser = sheetWrap('buildChooser', buildChooser); buildPick = sheetWrap('buildPick', buildPick); buildSheet = sheetWrap('buildSheet', buildSheet); clearSample = sheetWrap('clearSample', clearSample); drinkSheet = sheetWrap('drinkSheet', drinkSheet); drinkTypeSheet = sheetWrap('drinkTypeSheet', drinkTypeSheet); drinkTypesSheet = sheetWrap('drinkTypesSheet', drinkTypesSheet); editTile = sheetWrap('editTile', editTile); entrySheet = sheetWrap('entrySheet', entrySheet); foodSheet = sheetWrap('foodSheet', foodSheet); guessSheet = sheetWrap('guessSheet', guessSheet); helpSheet = sheetWrap('helpSheet', helpSheet); howMuchSheet = sheetWrap('howMuchSheet', howMuchSheet); installSheet = sheetWrap('installSheet', installSheet); labelSheet = sheetWrap('labelSheet', labelSheet); logSheet = sheetWrap('logSheet', logSheet); lookupCode = sheetWrap('lookupCode', lookupCode); medListSheet = sheetWrap('medListSheet', medListSheet); medQuickSheet = sheetWrap('medQuickSheet', medQuickSheet); medSheet = sheetWrap('medSheet', medSheet); medTypeSheet = sheetWrap('medTypeSheet', medTypeSheet); mgSheet = sheetWrap('mgSheet', mgSheet); newChooser = sheetWrap('newChooser', newChooser); outputSheet = sheetWrap('outputSheet', outputSheet); outAddSheet = sheetWrap('outAddSheet', outAddSheet); partAmount = sheetWrap('partAmount', partAmount); partSheet = sheetWrap('partSheet', partSheet); pasteCheck = sheetWrap('pasteCheck', pasteCheck); pasteSheet = sheetWrap('pasteSheet', pasteSheet); quickNumbers = sheetWrap('quickNumbers', quickNumbers); recipeAmount = sheetWrap('recipeAmount', recipeAmount); recipeSheet = sheetWrap('recipeSheet', recipeSheet); remindSheet = sheetWrap('remindSheet', remindSheet); scanSheet = sheetWrap('scanSheet', scanSheet); settingsSheet = sheetWrap('settingsSheet', settingsSheet); snackSheet = sheetWrap('snackSheet', snackSheet); sourcesSheet = sheetWrap('sourcesSheet', sourcesSheet); targetHelper = sheetWrap('targetHelper', targetHelper); weightSheet = sheetWrap('weightSheet', weightSheet); whenSheet = sheetWrap('whenSheet', whenSheet);
 
 const QTY = [['A few bites', 0.25, 1], ['¼', 0.25], ['½', 0.5], ['¾', 0.75], ['1', 1], ['1½', 1.5], ['2', 2]];
 // work out which size and how-many chips match an amount that was saved earlier (like "½ × 1 oz")
