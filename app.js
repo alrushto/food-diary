@@ -6,7 +6,7 @@ const DESIGN = {
   colours: { calLight: '#0b7a85', proLight: '#3d3fb8', bonusLight: '#946f00', calDark: '#45c6d1', proDark: '#a9abff', bonusDark: '#f2d14b' },
   show: { quickBoost: true, todaySoFar: true, moreNumbers: true, undoMessage: true, backupReminder: true }
 };
-const QUICK_NOTES = ['Liked it', 'Thickened output'];
+const QUICK_NOTES = ['Liked it', 'Thickened output', 'Loosened output'];
 const GROUPS = ['Build a meal', 'Meals', 'Takeout', 'Sides and staples', 'Breads and baking', 'Snacks', 'Cheese and dairy', 'Protein', 'Fruit and vegetables', 'Add-ons', 'Other'];
 // V1 (2026-12-07): the Fruit section became Fruit and vegetables; older saved foods move across
 const groupOf = f => { if (f.group === 'Fruit') f.group = 'Fruit and vegetables'; return GROUPS.includes(f.group) ? f.group : 'Other'; };
@@ -33,6 +33,8 @@ const longDate = s => parseD(s).toLocaleDateString('en-CA', { weekday: 'long', m
 const shortDate = s => parseD(s).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
 const time12 = t => { if (!t) return ''; let [h, m] = t.split(':').map(Number); const ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return `${h}:${pad(m)} ${ap}`; };
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; };
+// D1 (A, 2026-12-11): one set of words for foods everywhere: Add to today, Add and keep on my menu, Just this once, Change, Remove from today, Take off my menu
+const addKeep = dw => dw === 'today' ? 'Add and keep on my menu' : `Add to ${dw} and keep on my menu`;
 const multWords = m => { const map = { 0.25: '¼', 0.5: '½', 0.75: '¾', 1.5: '1½', 2: '2', 1.25: '1¼', 1.75: '1¾', 3: '3' }; return map[m] || fmt1(m); };
 
 /* ---------- saving ---------- */
@@ -228,7 +230,7 @@ function render() {
   h += '<section class="zone z1" aria-label="Targets">';
   if (!tg && S.tSkip) h += `<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><b>No targets yet</b><small class="note" style="display:block;margin:0">${list.length || drinksOn(day).length ? `${fmt(t.cal)} cal · ${fmt1(t.pro)} g protein so far` : 'Tap any food below to add it.'}</small></span><button class="go alt" data-a="tUnskip" style="width:auto;margin:0;padding:0 16px;min-height:44px">Set my targets</button></div></section>`;
   else if (!tg) {
-    h += `<section class="card">${ABOUT}<b style="font-size:calc(var(--u)*17)">Set your targets to start</b><p class="note" style="margin:6px 0 4px">Use the daily numbers from your dietitian if you have them. They count as a minimum to reach. You can change them any time.</p>
+    h += `<section class="card">${ABOUT}<div class="newhere"><b>New here?</b><p class="note" style="margin:4px 0 8px">Two things help before you start. Take the short tour of how the app works. Then choose what you track: drinks, meds, output and weight are all optional, and you can change them any time in Settings (the gear at the top).</p><div class="two"><button class="go alt" data-a="help" style="margin:0">How this app works</button><button class="go alt" data-a="chooseTrack" style="margin:0">Choose what I track</button></div></div><b style="font-size:calc(var(--u)*17)">Set your targets to start</b><p class="note" style="margin:6px 0 4px">Use the daily numbers from your dietitian if you have them. They count as a minimum to reach. You can change them any time.</p>
       <div class="two"><div><label class="f" for="t-cal">Calories a day</label><input class="in" id="t-cal" inputmode="numeric" placeholder="e.g. 2000"></div>
       <div><label class="f" for="t-pro">Protein a day (g)</label><input class="in" id="t-pro" inputmode="decimal" placeholder="e.g. 90"></div></div><p class="err" id="t-err" role="alert"></p>
       <button class="go" data-a="setTargets">Save my targets</button><p class="note" style="margin:8px 0 0">Everything you enter stays on this phone. Nothing is sent anywhere.</p><button class="lk" data-a="tHelp" style="display:block;margin:4px auto 0">Don't know your numbers? Help me work them out</button><button class="lk" data-a="tSkip" style="display:block;margin:2px auto 0">No numbers yet? Skip this and start adding food</button><p class="note" style="margin:0;text-align:center">You can set targets later, here or in Settings.</p>${S.log.length ? '' : `<button class="go alt" data-a="haveBackup" style="margin-top:14px">I have a backup: load my diary</button><p class="note" id="bkw" role="status" style="margin:6px 2px 0"></p>`}</section>`;
@@ -238,7 +240,7 @@ function render() {
   if (trackOn('drinks')) h += `<section class="zone z2" aria-label="Drinks">${drinksCard(day)}</section>`;
   if (trackOn('meds')) h += `<section class="zone z2" aria-label="Meds and supplements">${tookCard()}</section>`;
   { const br = D.show.quickBoost && !S.boostOff && isToday ? boostRow(tg, t) : ''; if (br) h += `<section class="zone z3" aria-label="Quick boost">${br}</section>`; }
-  if (ask === 'ostomy' && isToday) h += `<section class="card ask"><b>Do you have an ostomy?</b><p class="note" style="margin:4px 0 8px">The app can also log each emptying, with the time and its consistency, next to your food and drinks. Looking back over your days can help you and your dietitian spot what makes a difference.</p><div class="two"><button class="go" data-a="outOn" style="margin:0">Turn on Output</button><button class="go alt" data-a="outNo" style="margin:0">No thanks</button></div><p class="note" style="margin:8px 0 0">You can change this any time in Settings, under What to track.</p></section>`;
+  if (ask === 'ostomy' && isToday) h += `<section class="card ask"><b>Do you have an ostomy?</b><p class="note" style="margin:4px 0 8px">The app can also log each emptying, with the time and its consistency, next to your food and drinks. Looking back over your days can help you and your dietitian spot what makes a difference.</p><div class="two"><button class="go" data-a="outOn" style="margin:0">Turn on Output</button><button class="go alt" data-a="outNo" style="margin:0">No thanks</button></div><p class="note" style="margin:8px 0 0">You can change this any time in Settings, under What I track.</p></section>`;
   h += '<section class="zone z2" aria-label="My menu">';
   h += `<div class="mh mhe" style="margin-top:2px"><span role="heading" aria-level="2">My menu</span><button class="lk edb" data-a="editMenu" aria-pressed="${editMenu}">${editMenu ? 'Done' : 'Edit'}</button><small>${editMenu ? 'Tap a food to rename it, move it to another section, change its numbers or take it off your menu.' : 'Open a section, then tap a food to add it to today.'}</small></div>`;
   h += logAt() ? `<div class="banner" style="margin-bottom:6px"><span>Foods you add now go at <b>${time12(logAt())}</b>.</span><button data-a="whenNow">Back to now</button></div>`
@@ -267,9 +269,8 @@ function render() {
 
   if (D.show.todaySoFar) {
     h += '<section class="zone z4" aria-label="Today so far">';
-    h += `<div class="mh" style="margin-top:2px"><span role="heading" aria-level="2">${isToday ? 'Today so far' : 'What you had'}</span><small>${list.length ? 'tap one for details' : ''}</small></div>`;
-    const both = list.map(e => [e.time, shortRow(e)]).concat(trackOn('drinks') ? drinksOn(day).map(d => [d.time, drinkRow(d)]) : []).sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0);
-    h += both.length ? `<div class="ls">${both.map(x => x[1]).join('')}</div>` : `<div class="ls"><p class="empty">${isToday ? 'Nothing yet today. Every bite counts.' : 'Nothing logged on this day.'}</p></div>`;
+    h += `<div class="mh" style="margin-top:2px;align-items:center"><span role="heading" aria-level="2">${isToday ? 'Today so far' : 'What you had'}</span></div>`;
+    h += dayListShort(day);
     h += `<button class="go alt" data-a="addToday" style="margin-top:8px">+ Add to ${isToday ? 'today' : esc(shortDate(day))}</button>`;
     if (!list.length && entriesOn(addDays(day, -1)).length) h += `<div class="center"><button class="lk" data-a="again" style="font-size:calc(var(--u)*14)">Same as yesterday</button></div>`;
     if (list.length) h += `<div class="center" style="gap:14px;display:flex;justify-content:center;flex-wrap:wrap"><button class="lk" data-a="dayPage" style="font-size:calc(var(--u)*14)">See the full day</button>${entriesOn(addDays(day, -1)).length ? '<button class="lk" data-a="again" style="font-size:calc(var(--u)*14)">Same as yesterday</button>' : ''}<button class="lk" data-a="clearDay" style="color:var(--mut);font-size:calc(var(--u)*14)">Clear ${isToday ? "today's" : "this day's"} list</button></div>`;
@@ -285,6 +286,20 @@ function tabBar() {
 const shortRow = e => { const x = (e.parts || []).length, sm = isBuild(e.kind);
   return `<button class="row cmp" data-entry="${e.id}"><span class="t">${time12(e.time)}</span><span class="nm">${esc(e.name)}${x && !sm ? ` <small>+ ${x} more</small>` : ''}</span><span class="n">${fmt(sumOf(e, 'cal'))} cal · ${fmt1(sumOf(e, 'pro'))} g</span></button>`; };
 const drinkRow = d => `<button class="row cmp" data-drink="${d.id}"><span class="t">${time12(d.time)}</span><span class="nm">${esc(drinkName(d))} <small class="dtag">Drink</small></span><span class="n">${d.cal ? `${fmt(d.cal)} cal${d.pro ? ' · ' + fmt1(d.pro) + ' g' : ''}` : mlText(d.ml)}</span></button>`;
+// A1 (A, 2026-12-11), as refined the same day: Today lists what you had and took (food, drinks, meds) by time; the day's page shows everything, by time or by kind (S.dayView).
+const dayMode = () => S.dayView === 'kind' ? 'kind' : 'time';
+const viewSeg = () => `<div class="seg sm" role="group" aria-label="Show the day"><button data-a="dayView" data-v="time" aria-pressed="${dayMode() === 'time'}">By time</button><button data-a="dayView" data-v="kind" aria-pressed="${dayMode() === 'kind'}">By kind</button></div>`;
+const outShort = o => `<button class="row cmp" data-out="${o.id}"><span class="t">${time12(o.time)}</span><span class="nm">${esc(consOf(o.score))} <small class="dtag dto">Output</small></span><span class="n">${o.ml ? o.ml + ' ml' : ''}</span></button>`;
+const medShort = m => `<button class="row cmp" data-med="${m.id}"><span class="t">${time12(m.time)}</span><span class="nm">${esc(m.name)} <small class="dtag dtm">Med</small></span><span class="n">${esc(medAmt(m))}</span></button>`;
+const planShort = (d, { t, tm }) => { const sk = planSkipped(d, t, tm); return `<div class="row cmp"><span class="t">${time12(tm)}</span><span class="nm">${esc(t.name)} <small class="dtag dtm">Med</small></span><span class="n" style="color:var(--mut)">${sk ? 'skipped' : 'daily, counted'}</span></div>`; };
+function dayListShort(d) {
+  const isT = d === todayStr(), L = entriesOn(d), dk = trackOn('drinks') ? drinksOn(d) : [], os = []; // A (2026-12-11): Today is for what you have and take; output stays on its own tab and on the day's page
+  const ms = trackOn('meds') ? medsOn(d) : [], ps = trackOn('meds') ? planOpen(d).filter(x => planSkipped(d, x.t, x.tm) || planDone(d, x.t, x.tm)) : [];
+  if (!L.length && !dk.length && !os.length && !ms.length && !ps.length) return `<div class="ls"><p class="empty">${isT ? 'Nothing yet today. Every bite counts.' : 'Nothing logged on this day.'}</p></div>`;
+  const food = L.map(e => [e.time, shortRow(e)]), drink = dk.map(x => [x.time, drinkRow(x)]), med = ms.map(m => [m.time, medShort(m)]).concat(ps.map(x => [x.tm, planShort(d, x)])), out = os.map(o => [o.time, outShort(o)]);
+  const newest = A => A.slice().sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0).map(x => x[1]).join('');
+  return `<p class="note" style="margin:0 2px 6px">Food, drinks and meds, newest first. Tap one for details, or See the full day for everything by time or by kind.</p><div class="ls">${newest([...food, ...drink, ...med, ...out])}</div>`;
+}
 const fullRow = e => `<button class="row" data-entry="${e.id}"><span><span class="t">${time12(e.time)}</span>${esc(e.name)}${!isBuild(e.kind) && (e.parts || []).length ? ' <b style="font-weight:500;color:var(--mut)">+ ' + esc(e.parts.map(p => p.name).join(', ')) + '</b>' : ''}${entryEst(e) ? '<em class="e">estimate</em>' : ''}<small>${isBuild(e.kind) ? esc(e.parts.map(p => (p.portion ? p.portion + ' ' : '') + p.name).join(' · ')) : esc(e.portion) + (e.parts || []).map(p => ' · ' + esc(p.portion) + ' ' + esc(p.name)).join('')}</small>${e.notes.map(n => `<span class="tg">${esc(n)}</span>`).join('')}</span><span class="n">${fmt(sumOf(e, 'cal'))} cal<br>${fmt1(sumOf(e, 'pro'))} g</span></button>`;
 
 /* ---------- Patterns tab (part 1): worked out on the phone each time it opens, from the saved diary. Nothing is sent anywhere. ----------
@@ -324,32 +339,46 @@ const THICKEN = [[/potato(?!.*skin)(?!.*chip)/, 'potatoes'], [/white bread|toast
 const LOOSEN = [[/coffee|espresso|\btea\b|cola|energy drink/, 'caffeine'], [/beer|wine|alcohol|vodka|rum|whisk/, 'alcohol'], [/chocolate|cocoa/, 'large amounts of chocolate'], [/orange|grapefruit|lemon|lime|citrus|clementine|mandarin/, 'citrus'], [/spicy|chili|chilli|curry|sriracha|hot sauce|jalape/, 'spicy food'], [/salad|lettuce|raw/, 'raw vegetables'], [/grape/, 'grapes or grape juice'], [/prune/, 'prunes'], [/green bean|beans, snap/, 'green beans'], [/spinach/, 'spinach'], [/lentil|chickpea|kidney bean|black bean|baked bean|pulses/, 'pulses (beans and lentils)']];
 const listHit = (L, nm) => { const n = nm.toLowerCase(); const m = L.find(([r]) => r.test(n)); return m ? m[1] : null; };
 const atMs = (d, t) => new Date(`${d}T${t || '12:00'}`).getTime();
-function patFoods(days, ranked) {
+// B1 (A, 2026-12-11): one list of what might matter for output: foods, drinks and meds together, sorted into thicker after and thinner after.
+// Same rule for all: had on 4 or more days (meds: taken 4 or more times), 3 or more emptyings in the window after, and 1.5 points or more from your average.
+// Window: 2 to 8 hours after food or a drink, 2 to 12 hours after a med. Daily meds that count on their own are included at their set time.
+function patMatter(days) {
   const keep = new Set(days.map(x => x.d)), outs = (S.outputs || []).filter(o => keep.has(o.date) && o.score), H = 3600e3;
-  let h = `<div class="mh"><span role="heading" aria-level="2">Worth a look: foods and drinks</span><small>output 2 to 8 hours after</small></div>`;
-  if (outs.length < 8) return { h: h + `<div class="ls"><p class="empty">Shows once you have more output logged next to your food. Keep going as you are.</p></div>`, rows: [], near: null };
+  let h = `<div class="mh"><span role="heading" aria-level="2">What might matter</span><small>output in the hours after</small></div>`;
+  if (outs.length < 8) return { h: h + `<div class="ls"><p class="empty">Shows once you have more output logged next to your food, drinks and meds. Keep going as you are.</p></div>`, rows: [], near: null };
   const overall = outs.reduce((s, o) => s + o.score, 0) / outs.length, om = outs.map(o => [atMs(o.date, o.time), o]);
   const per = new Map();
-  const eat = (key, name, d, t) => { if (!per.has(key)) per.set(key, { name, days: new Set(), eats: [] }); const r = per.get(key); r.days.add(d); r.eats.push([d, t]); };
-  S.log.filter(e => keep.has(e.date)).forEach(e => allParts(e).forEach(p => { const f = p.foodId ? food(p.foodId) : null; if (f && isBuild(f.kind)) return; if (isBuild(p.kind)) return; eat('f:' + (p.foodId || p.name.toLowerCase()), f ? f.name : p.name, e.date, e.time); }));
-  (S.drinks || []).filter(x => keep.has(x.date)).forEach(x => eat('d:' + x.type, drinkName(x), x.date, x.time));
-  const rows = [];
-  per.forEach((r, key) => { if (r.days.size < 4) return; const seen = new Map(), byDay = new Map();
-    r.eats.forEach(([d, t]) => { const t0 = atMs(d, t); om.forEach(([ms, o]) => { if (ms >= t0 + 2 * H && ms <= t0 + 8 * H) { seen.set(o.id, o); if (!byDay.has(d)) byDay.set(d, new Map()); byDay.get(d).set(o.id, o); } }); });
-    if (seen.size < 3) return; const os = [...seen.values()], avg = os.reduce((s, o) => s + o.score, 0) / os.length;
-    if (Math.abs(avg - overall) >= 1.5) rows.push({ key, name: r.name, n: r.days.size, avg, byDay }); });
-  const thick = rows.filter(x => x.avg > overall).sort((p, q) => q.avg - p.avg).slice(0, 3), thin = rows.filter(x => x.avg < overall).sort((p, q) => p.avg - q.avg).slice(0, 3);
-  const row = x => `<details class="pfood"><summary><b>${esc(x.name)}</b> <span class="note">(${x.n} days, ${x.n >= 7 ? 'steadier hint' : 'early hint'})</span><br><span>Output after it averaged ${fmt1(x.avg)} (${esc(consOf(Math.round(x.avg)).toLowerCase())}). Your overall average: ${fmt1(overall)}.</span></summary>
+  const eat = (key, name, kind, d, t, extra) => { if (!per.has(key)) per.set(key, { name, kind, days: new Set(), eats: [] }); const r = per.get(key); r.days.add(d); r.eats.push([d, t, extra]); };
+  S.log.filter(e => keep.has(e.date)).forEach(e => allParts(e).forEach(p => { const f = p.foodId ? food(p.foodId) : null; if (f && isBuild(f.kind)) return; if (isBuild(p.kind)) return; eat('f:' + (p.foodId || p.name.toLowerCase()), f ? f.name : p.name, 'food', e.date, e.time); }));
+  (S.drinks || []).filter(x => keep.has(x.date)).forEach(x => eat('d:' + x.type, drinkName(x), 'drink', x.date, x.time));
+  (S.meds || []).filter(m => keep.has(m.date)).forEach(m => eat('m:' + (m.typeId || m.name), (medTypes().find(t => t.id === m.typeId) || m).name, 'med', m.date, m.time, medAmt(m)));
+  days.forEach(x => planOpen(x.d).filter(p => planDone(x.d, p.t, p.tm)).forEach(p => eat('m:' + p.t.id, p.t.name, 'med', x.d, p.tm, medAmt(p.t.sched))));
+  const rows = [], meds = [];
+  per.forEach((r, key) => { const win = r.kind === 'med' ? 12 : 8, seen = new Map(), byDay = new Map();
+    r.eats.forEach(([d, t]) => { const t0 = atMs(d, t); om.forEach(([ms, o]) => { if (ms >= t0 + 2 * H && ms <= t0 + win * H) { seen.set(o.id, o); if (!byDay.has(d)) byDay.set(d, new Map()); byDay.get(d).set(o.id, o); } }); });
+    const os = [...seen.values()], avg = os.length ? os.reduce((s, o) => s + o.score, 0) / os.length : null, n = r.kind === 'med' ? r.eats.length : r.days.size;
+    const x = { key, name: r.name, kind: r.kind, n, avg, byDay, seen: os.length, win };
+    if (r.kind === 'med') meds.push(x);
+    if (n < 4 || os.length < 3) return;
+    if (Math.abs(avg - overall) >= 1.5) rows.push(x); });
+  const thick = rows.filter(x => x.avg > overall).sort((p, q) => q.avg - p.avg).slice(0, 4), thin = rows.filter(x => x.avg < overall).sort((p, q) => p.avg - q.avg).slice(0, 4);
+  const tag = k => k === 'med' ? '<small class="dtag dtm">Med</small>' : k === 'drink' ? '<small class="dtag">Drink</small>' : '';
+  const unit = x => x.kind === 'med' ? `${x.n} ${x.n === 1 ? 'time' : 'times'}` : `${x.n} days`;
+  const row = x => `<details class="pfood"><summary><b>${esc(x.name)}</b> ${tag(x.kind)} <span class="note">(${unit(x)}, ${x.n >= 7 ? 'steadier hint' : 'early hint'})</span><br><span>Output ${x.win === 12 ? '2 to 12' : '2 to 8'} hours after averaged ${fmt1(x.avg)} (${esc(consOf(Math.round(x.avg)).toLowerCase())}). Your overall average: ${fmt1(overall)}.</span></summary>
     <ul>${[...x.byDay.entries()].sort((p, q) => p[0] < q[0] ? 1 : -1).map(([d, m]) => { const v = [...m.values()]; return `<li><button class="lk" data-a="patDay" data-d="${d}" style="min-height:36px;padding:0">${esc(shortDate(d))}</button>: ${v.length} after, averaging ${fmt1(v.reduce((s, o) => s + o.score, 0) / v.length)}</li>`; }).join('')}</ul></details>`;
   h += `<section class="card">${thick.length ? `<p class="note" style="margin:0 0 4px">Thicker after</p>${thick.map(row).join('')}` : ''}${thin.length ? `<p class="note" style="margin:${thick.length ? 12 : 0}px 0 4px">Thinner after</p>${thin.map(row).join('')}` : ''}
-    ${!thick.length && !thin.length ? '<p style="margin:0">Nothing stands out yet. A food shows here once you\'ve had it on 4 or more days and the output after it differs from your average by 1.5 points or more.</p>' : ''}`;
+    ${!thick.length && !thin.length ? '<p style="margin:0">Nothing stands out yet.</p>' : ''}`;
+  // every med, even when it doesn't stand out, so nothing you take goes missing from this page
+  const quiet = meds.filter(x => !rows.includes(x));
+  if (quiet.length) h += `<p class="note" style="margin:12px 0 4px">${rows.some(x => x.kind === 'med') ? 'Other meds and supplements' : 'Meds and supplements'}</p>${quiet.map(x => `<p style="margin:4px 0 0"><b>${esc(x.name)}</b> <span class="note">(${unit(x)})</span><br><span>${x.avg == null ? 'No output logged in the 12 hours after yet.' : `Output 2 to 12 hours after averaged ${fmt1(x.avg)}, close to your overall ${fmt1(overall)}.`}</span></p>`).join('')}`;
+  h += schedCompare(days);
   // drinks near meals (30 minutes, from the Southlake leaflet)
   let near = null; const meals = S.log.filter(e => keep.has(e.date));
-  if ((S.drinks || []).length) { const dayAvg = new Map(); days.filter(x => x.n).forEach(x => dayAvg.set(x.d, x.avg));
+  if ((S.drinks || []).length) { const dayAvg = new Map(); days.filter(x => x.n && x.d !== todayStr()).forEach(x => dayAvg.set(x.d, x.avg));
     const nearDays = new Set((S.drinks || []).filter(x => keep.has(x.date) && meals.some(e => e.date === x.date && Math.abs(atMs(e.date, e.time) - atMs(x.date, x.time)) <= 30 * 60e3)).map(x => x.date));
     const A = [...dayAvg].filter(([d]) => nearDays.has(d)).map(x => x[1]), B = [...dayAvg].filter(([d]) => !nearDays.has(d)).map(x => x[1]);
     if (A.length >= 3 && B.length >= 3) { near = { a: A.reduce((s, v) => s + v, 0) / A.length, b: B.reduce((s, v) => s + v, 0) / B.length }; h += `<p style="margin:12px 0 0">Days with a drink within 30 minutes of a meal: output averaged ${fmt1(near.a)}. Other days: ${fmt1(near.b)}.</p>`; } }
-  h += `<p class="note" style="margin:12px 0 0">These are things to look into, not proof. Foods eaten together, drinks, medicines, timing and how you're feeling all play a part.</p></section>`;
+  h += `<p class="note" style="margin:12px 0 0">Things to look into, not proof. A food, drink or med shows here once you've had it on 4 or more days and the output after it differs from your average by 1.5 points or more. Foods eaten together, amounts, timing and how you're feeling all play a part.</p></section>`;
   return { h, rows, near };
 }
 function patTips(rows, ranked, near, days) {
@@ -407,44 +436,43 @@ function renderPatterns() {
     if (trackOn('weight')) { const last = weightsSorted().pop(); h += `<div class="mh" role="heading" aria-level="2">Weight</div><section class="card"><p style="margin:0">${last ? `Latest: ${wShow(last.kg)} on ${esc(shortDate(last.date))}. A trend shows after 2 weigh-ins a week or more apart.` : 'No weigh-ins yet. Log one from the Week tab.'}</p></section>`; }
     paint(h + tabBar()); return;
   }
-  // worth noticing comes first; the output parts follow when Output is on
-  const ranked = od.filter(x => x.n >= 2).sort((p, q) => Math.abs(p.avg - q.avg) > 0.5 ? q.avg - p.avg : p.n - q.n);
-  const pf = outOn ? patFoods(days, ranked) : { h: '', rows: [], near: null };
+  // B1 (A, 2026-12-11): how the weeks went (targets, drinks, output, weight) in one card at the top; then worth noticing; then output;
+  // then one "What might matter" list of foods, drinks and meds together; then better and harder days. Today joins once it's over (F1).
+  const od0 = od.filter(x => x.d !== todayStr());
+  const ranked = od0.filter(x => x.n >= 2).sort((p, q) => Math.abs(p.avg - q.avg) > 0.5 ? q.avg - p.avg : p.n - q.n);
+  const pf = outOn ? patMatter(days) : { h: '', rows: [], near: null };
   h += `<button class="go alt" data-a="summary" style="margin:0 0 14px">My last 2 weeks: a summary to show or share</button>`;
+  const fd = days.filter(x => x.food && x.d !== todayStr()), wt = fd.filter(x => x.tg), dk = days.filter(x => x.ml && x.d !== todayStr());
+  const omd = days.filter(x => x.omlAll && x.d !== todayStr()), omp = days.filter(x => x.oml && !x.omlAll && x.d !== todayStr()).length;
+  const cnt = [wt.length ? `Protein target reached on ${wt.filter(x => reached(x.pro, x.tg.pro)).length} of ${wt.length} days.` : '', wt.length ? `Calorie target reached on ${wt.filter(x => reached(x.cal, x.tg.cal)).length} of ${wt.length} days.` : '',
+    dk.length ? `Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.` : '',
+    outOn && days.some(x => x.d !== todayStr()) ? `Output logged on ${od0.length} of ${days.filter(x => x.d !== todayStr()).length} days.` : '',
+    outOn && omd.length ? `Measured output: about ${mlText(omd.reduce((s, x) => s + x.oml, 0) / omd.length)} a day, on ${omd.length} fully measured ${omd.length === 1 ? 'day' : 'days'}.` : ''].filter(Boolean);
+  if (trackOn('weight')) { const tr = weightTrend(Math.max(span, 28)), last = weightsSorted().pop();
+    cnt.push(last ? `Weight: ${wShow(last.kg)} on ${shortDate(last.date)}. ${tr ? trendWords(tr) : 'A trend shows after 2 weigh-ins a week or more apart.'}` : 'Weight: no weigh-ins yet. Log one from the Week tab.'); }
+  h += `<div class="mh" role="heading" aria-level="2">How the ${span === 90 ? '3 months' : span / 7 + ' weeks'} went</div><section class="card"><ul class="pcnt">${cnt.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.${trackOn('weight') ? ' Weight is a straight line through your weigh-ins from at least the last 4 weeks, so one heavy or light morning doesn\'t swing it.' : ''}</p></section>`;
   h += patTips(pf.rows, outOn ? ranked : [], pf.near, days);
-  if (trackOn('weight')) { const tr = weightTrend(span), last = weightsSorted().pop();
-    h += `<div class="mh" role="heading" aria-level="2">Weight</div><section class="card"><p style="margin:0">${last ? (tr ? esc(trendWords(tr)) : 'Log your weight on 2 days a week or more apart to see a trend.') : 'No weigh-ins yet. Log one from the Week tab.'}</p>${last ? `<p class="note" style="margin:6px 0 0">Latest: ${wShow(last.kg)} on ${esc(shortDate(last.date))}. The trend is a straight line through your weigh-ins, so one heavy or light morning doesn't swing it.</p>` : ''}</section>`; }
-  // 1. how it's going
+  // how output is going
   const wk = (a0, a1) => { const w = patDays(14).filter(x => x.n && x.d >= addDays(todayStr(), -a1) && x.d <= addDays(todayStr(), -a0)); return w.length >= 4 ? w.reduce((s, x) => s + x.avg, 0) / w.length : null; };
   const now = wk(0, 6), before = wk(7, 13);
   const say = now == null || before == null ? 'Not enough days yet. Log output on 4 days in each of the last two weeks to see a trend.'
     : now - before >= 1 ? `Thicker this week than last week (average ${fmt1(now)}, up from ${fmt1(before)}).`
     : before - now >= 1 ? `A bit thinner this week (average ${fmt1(now)}, down from ${fmt1(before)}).` : `About the same as last week (average ${fmt1(now)}).`;
   const perDay = od.length ? od.reduce((s, x) => s + x.n, 0) / od.length : 0;
-  // measured output only counts days where every emptying had an amount, so a half-measured day doesn't look low
-  const omd = days.filter(x => x.omlAll && x.d !== todayStr()), omp = days.filter(x => x.oml && !x.omlAll && x.d !== todayStr()).length;
-  if (outOn) h += `<section class="card"><b>How it's going</b><p style="margin:6px 0 0">${esc(say)}</p>${patChart(days)}
+  if (outOn) h += `<div class="mh" role="heading" aria-level="2">Output</div><section class="card"><b>How it's going</b><p style="margin:6px 0 0">${esc(say)}</p>${patChart(days)}
     ${od.length ? `<p class="note" style="margin:8px 0 0">About ${fmt1(perDay)} emptyings a day, on the ${od.length} ${od.length === 1 ? 'day' : 'days'} you logged output.</p>` : ''}
     ${omd.length ? `<p class="note" style="margin:4px 0 0">Measured output: about ${mlText(omd.reduce((a, x) => a + x.oml, 0) / omd.length)} a day, on the ${omd.length} ${omd.length === 1 ? 'day' : 'days'} you measured every time${omp ? ` (${omp} other ${omp === 1 ? 'day was' : 'days were'} only partly measured, so ${omp === 1 ? "it's" : "they're"} left out)` : ''}.</p>` : ''}
     ${od.length ? `<details class="more"><summary>See the numbers</summary><table class="ptab"><thead><tr><th>Day</th><th>Consistency</th><th>Emptyings</th>${od.some(x => x.oml) ? '<th>Measured</th>' : ''}</tr></thead><tbody>${od.slice().reverse().map(x => `<tr><td>${esc(shortDate(x.d))}</td><td>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)})</td><td>${x.n}</td>${od.some(y => y.oml) ? `<td>${x.oml ? mlText(x.oml) + (x.omlAll ? '' : ' (part)') : ''}</td>` : ''}</tr>`).join('')}</tbody></table></details>` : ''}</section>`;
-  // 2. better and harder days
-  const drow = x => `<button class="row" data-a="patDay" data-d="${x.d}"><span><b>${esc(x.d === todayStr() ? 'Today' : parseD(x.d).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' }))}</b><small>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)}) · ${x.n} emptyings${x.food ? ` · ${fmt(x.cal)} cal, ${fmt1(x.pro)} g protein` : ''}${x.ml ? ` · ${mlText(x.ml)} drinks` : ''}${medsOn(x.d).length ? ` · took ${esc([...new Set(medsOn(x.d).map(m => m.name))].join(', '))}` : ''}</small></span><span class="n">›</span></button>`;
-  if (outOn) h += `<div class="mh"><span role="heading" aria-level="2">Better days and harder days</span><small>tap one to see what you had</small></div>`;
-  if (!outOn) {}
-  else if (ranked.length >= 4) { const k = Math.min(3, Math.floor(ranked.length / 2));
-    h += `<div class="ls"><p class="note" style="margin:8px 0 2px">Thickest output</p>${ranked.slice(0, k).map(drow).join('')}</div><div class="ls" style="margin-top:8px"><p class="note" style="margin:8px 0 2px">Thinnest output</p>${ranked.slice(-k).reverse().map(drow).join('')}</div>`; }
-  else h += `<div class="ls"><p class="empty">Shows once you have 4 days with at least 2 emptyings logged. You have ${ranked.length} so far.</p></div>`;
-  // 3. counts, never streaks
-  const fd = days.filter(x => x.food && x.d !== todayStr()), wt = fd.filter(x => x.tg), dk = days.filter(x => x.ml && x.d !== todayStr());
-  const cnt = [wt.length ? `Protein target reached on ${wt.filter(x => reached(x.pro, x.tg.pro)).length} of ${wt.length} days.` : '', wt.length ? `Calorie target reached on ${wt.filter(x => reached(x.cal, x.tg.cal)).length} of ${wt.length} days.` : '',
-    outOn && days.some(x => x.d !== todayStr()) ? `Output logged on ${od.filter(x => x.d !== todayStr()).length} of ${days.filter(x => x.d !== todayStr()).length} days.` : '', dk.length ? `Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.` : '',
-    outOn && omd.length ? `Measured output: about ${mlText(omd.reduce((s, x) => s + x.oml, 0) / omd.length)} a day, on ${omd.length} fully measured ${omd.length === 1 ? 'day' : 'days'}.` : ''].filter(Boolean);
-  h += `<div class="mh" role="heading" aria-level="2">The last ${span === 90 ? '3 months' : span / 7 + ' weeks'}</div><section class="card"><ul class="pcnt">${cnt.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.</p></section>`;
   h += pf.h;
-  if (outOn) h += patMeds(days);
+  // better and harder days
+  const drow = x => `<button class="row" data-a="patDay" data-d="${x.d}"><span><b>${esc(parseD(x.d).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' }))}</b><small>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)}) · ${x.n} emptyings${x.food ? ` · ${fmt(x.cal)} cal, ${fmt1(x.pro)} g protein` : ''}${x.ml ? ` · ${mlText(x.ml)} drinks` : ''}${medsOn(x.d).length ? ` · took ${esc([...new Set(medsOn(x.d).map(m => m.name))].join(', '))}` : ''}</small></span><span class="n">›</span></button>`;
+  if (outOn) { h += `<div class="mh"><span role="heading" aria-level="2">Better days and harder days</span><small>tap one to see the day in order</small></div>`;
+    if (ranked.length >= 4) { const k = Math.min(3, Math.floor(ranked.length / 2));
+      h += `<div class="ls"><p class="note" style="margin:8px 0 2px">Thickest output</p>${ranked.slice(0, k).map(drow).join('')}</div><div class="ls" style="margin-top:8px"><p class="note" style="margin:8px 0 2px">Thinnest output</p>${ranked.slice(-k).reverse().map(drow).join('')}</div>`; }
+    else h += `<div class="ls"><p class="empty">Shows once you have 4 past days with at least 2 emptyings logged. You have ${ranked.length} so far.</p></div>`; }
   paint(h + tabBar());
 }
-/* ---------- R1: weight, once a week. Optional (Settings > What to track). Kept in kg; shown in kg or lb. ---------- */
+/* ---------- R1: weight, once a week. Optional (Settings > What I track). Kept in kg; shown in kg or lb. ---------- */
 const wUnit = () => S.wUnit === 'lb' ? 'lb' : 'kg';
 const wShow = kg => wUnit() === 'lb' ? `${fmt1(kg * 2.20462)} lb` : `${fmt1(kg)} kg`;
 const weightsSorted = () => (S.weights || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
@@ -539,7 +567,7 @@ const medSummary = n => { const from = addDays(todayStr(), -n), M = (S.meds || [
   if (!M.length) return [];
   const by = new Map(); M.forEach(m => { const k = (medTypes().find(t => t.id === m.typeId) || m).name; if (!by.has(k)) by.set(k, []); by.get(k).push(m); });
   const sk = Object.keys(S.medSkip || {}).map(k => k.split('|')).filter(([d]) => d >= from && d < todayStr() && !dayMarkOf(d));
-  return [['Took', [...by.entries()].map(([k, L]) => { const t = medTypes().find(x => x.name === k), ns = t ? sk.filter(x => x[1] === t.id).length : 0; return `${k}: ${L.length} ${L.length === 1 ? 'time' : 'times'} on ${new Set(L.map(m => m.date)).size} ${new Set(L.map(m => m.date)).size === 1 ? 'day' : 'days'}${ns ? `, skipped ${ns}` : ''}`; }).join('; ')]]; };
+  return [['Meds and supplements', [...by.entries()].map(([k, L]) => { const t = medTypes().find(x => x.name === k), ns = t ? sk.filter(x => x[1] === t.id).length : 0; return `${k}: ${L.length} ${L.length === 1 ? 'time' : 'times'} on ${new Set(L.map(m => m.date)).size} ${new Set(L.map(m => m.date)).size === 1 ? 'day' : 'days'}${ns ? `, skipped ${ns}` : ''}`; }).join('; ')]]; };
 function renderSummary() {
   const s = summaryData(14), notes = foodTips(patDays(14)).filter(x => !(S.hideTips || {})[x.k]).slice(0, 3);
   const lines = [
@@ -633,14 +661,14 @@ function howMuchSheet(x) {
     <div class="sum big" id="hsum">${sumH()}</div>
     <div class="chips" id="ham">${AM.map(([l, m], i) => `<button class="chip" data-hm="${i}" aria-pressed="${i === 1}">${esc(l)}</button>`).join('')}<button class="chip add" data-hm="own">My own amount</button></div>
     <div id="hown" hidden><div class="two"><div><label class="f" for="hon">Call it</label><input class="in" id="hon" placeholder="e.g. a bowl, a slice"></div><div><label class="f" for="hox">How many servings is that?</label><input class="in" id="hox" inputmode="decimal" placeholder="e.g. 1.5"></div></div><p class="note" style="margin:4px 2px 0">Saved with the food, so next time it's one tap.</p></div>
-    <label class="f">Keep it</label><div class="seg" id="hkeep"><button data-k="once" aria-pressed="false">Just today</button><button data-k="few" aria-pressed="false">For a few days</button><button data-k="menu" aria-pressed="true">On my menu</button></div>
+    <label class="f">Keep it</label><div class="seg" id="hkeep"><button data-k="once" aria-pressed="false">Just this once</button><button data-k="few" aria-pressed="false">For a few days</button><button data-k="menu" aria-pressed="true">Keep on my menu</button></div>
     <p class="note" id="hkn" style="margin:4px 2px 0"></p>
     <div id="hgrp"></div>
     <label class="f" for="htm">When</label><input class="in" id="htm" type="time" value="${defTime()}">
-    <button class="go" id="hok">Add to ${isToday ? 'today' : esc(shortDate(day))} + my menu</button>
-    <button class="go alt" id="hsave">Just put it on my menu<small style="display:block;font-weight:400;font-size:calc(var(--u)*12.5);color:var(--mut)">Not added to ${isToday ? 'today' : 'this day'}. Handy for things you keep on hand, like protein powder.</small></button>
+    <button class="go" id="hok">${esc(addKeep(isToday ? 'today' : shortDate(day)))}</button>
+    <button class="go alt" id="hsave">Just keep it on my menu<small style="display:block;font-weight:400;font-size:calc(var(--u)*12.5);color:var(--mut)">Not added to ${isToday ? 'today' : 'this day'}. Handy for things you keep on hand, like protein powder.</small></button>
     <div class="foot"><button class="lk" id="hback">Back to the ${x.recipe ? 'recipe' : 'label'}</button></div>`, sh => {
-    const kn = () => { const ok = $('#hok', sh), dw = isToday ? 'today' : shortDate(day); ok.textContent = st.keep === 'once' ? `Add to ${dw}` : st.keep === 'few' ? `Add to ${dw} + my menu for 5 days` : `Add to ${dw} + my menu`; $('#hsave', sh).style.display = st.keep === 'once' ? 'none' : '';
+    const kn = () => { const ok = $('#hok', sh), dw = isToday ? 'today' : shortDate(day); ok.textContent = st.keep === 'once' ? `Add to ${dw}` : st.keep === 'few' ? `${addKeep(dw)} for 5 days` : addKeep(dw); $('#hsave', sh).style.display = st.keep === 'once' ? 'none' : '';
       $('#hkn', sh).textContent = st.keep === 'once' ? 'Counted today, then kept in your history and search, not on your menu.' : st.keep === 'few' ? 'On your menu for 5 days, for leftovers. Then it leaves on its own, but stays in your history.' : 'Stays on your menu, so next time it\'s one tap.';
       $('#hgrp', sh).innerHTML = st.keep === 'once' ? '' : `<p class="note" style="margin:6px 2px 0">Menu section: <b>${esc(st.group)}</b> <button class="lk" id="hgc" style="min-height:32px;padding:0 4px;font-size:inherit">change</button></p><div class="chips" id="hgl" style="display:none">${GROUPS.filter(g => g !== 'Build a meal').map(g => `<button class="chip" data-hg="${esc(g)}" aria-pressed="${g === st.group}">${esc(g)}</button>`).join('')}</div>`;
       const c = $('#hgc', sh); if (c) c.onclick = () => { $('#hgl', sh).style.display = ''; c.hidden = true; };
@@ -806,6 +834,10 @@ async function lookupCode(code, after = {}) {
 const dayMarkOf = d => (S.dayMark || {})[d] || null;
 const MARKS = [['', 'Count it'], ['skip', "I didn't track it all"], ['odd', 'Fasting or an unusual day']];
 function miniBar(v, t, col) { const mx = Math.max(v, t) || 1; return `<span class="mb"><i style="width:${Math.min(v, t) / mx * 100}%;background:${col}"></i>${v > t ? `<u style="left:${t / mx * 100}%;width:${(v - t) / mx * 100}%"></u>` : ''}</span>`; }
+// F1 (A, 2026-12-11): Week says how output went, in words, and which meds were taken
+const wkOut = d => { const L = (S.outputs || []).filter(o => o.date === d && o.score); if (!L.length) return ''; const avg = L.reduce((a, o) => a + o.score, 0) / L.length, m = outMl(d);
+  return `output mostly ${consOf(Math.round(avg)).toLowerCase().replace(/^like /, '')}, ${L.length} ${L.length === 1 ? 'time' : 'times'}${m.n ? `, ${mlText(m.ml)}` : ''}`; };
+const wkMeds = d => { if (!trackOn('meds')) return ''; const n = [...new Set(medsOn(d).map(m => m.name).concat(planFor(d).filter(x => planDone(d, x.t, x.tm)).map(x => x.t.name)))]; return n.length ? 'took ' + n.join(', ') : ''; };
 function renderWeek() {
   if (!weekEnd) weekEnd = todayStr();
   const days = [...Array(7)].map((_, i) => addDays(weekEnd, -i));
@@ -830,12 +862,12 @@ function renderWeek() {
       <p class="note" style="margin:8px 0 0">Counts only days you tracked${tracked.length > past.length ? ', not today until it\'s over' : ''}. Days with nothing logged, or marked as not tracked or unusual, are left out.</p></section>`;
   }
   if (trackOn('weight')) h += weightCard();
-  else if (askNow() === 'weight') h += `<section class="card ask"><b>Track your weight once a week?</b><p class="note" style="margin:4px 0 8px">Gaining or keeping weight? A weekly weigh-in shows the trend over time, next to your food. It's optional, and stays on this phone.</p><div class="two"><button class="go" data-a="weightOn" style="margin:0">Yes, add it</button><button class="go alt" data-a="weightNo" style="margin:0">No thanks</button></div><p class="note" style="margin:8px 0 0">You can change this any time in Settings, under What to track.</p></section>`;
+  else if (askNow() === 'weight') h += `<section class="card ask"><b>Track your weight once a week?</b><p class="note" style="margin:4px 0 8px">Gaining or keeping weight? A weekly weigh-in shows the trend over time, next to your food. It's optional, and stays on this phone.</p><div class="two"><button class="go" data-a="weightOn" style="margin:0">Yes, add it</button><button class="go alt" data-a="weightNo" style="margin:0">No thanks</button></div><p class="note" style="margin:8px 0 0">You can change this any time in Settings, under What I track.</p></section>`;
   h += `<div class="mh"><span role="heading" aria-level="2">Each day</span><small>tap a day to look back at it</small></div><div class="ls">`;
   h += days.map(d => { const L = entriesOn(d), t = dayTotals(d), tg = targetFor(d), oc = (S.outputs || []).filter(o => o.date === d).length, nt = (S.dayNotes || {})[d], dml = drinksOn(d).reduce((a, x) => a + x.ml, 0);
     return `<button class="row wkd" data-dayp="${d}"><span class="wl"><b>${esc(d === todayStr() ? 'Today' : parseD(d).toLocaleDateString('en-CA', { weekday: 'long' }))}</b><small>${esc(parseD(d).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}</small></span>
       <span class="wb">${L.length ? `${tg ? miniBar(t.cal, tg.cal, 'var(--cal)') + miniBar(t.pro, tg.pro, 'var(--pro)') : ''}<small>${fmt(t.cal)} cal · ${fmt1(t.pro)} g protein</small>` : `<small>${d === todayStr() ? 'Nothing logged yet' : 'Not tracked'}</small>`}${dayMarkOf(d) && L.length ? `<small>${dayMarkOf(d) === 'odd' ? 'Unusual day' : 'Marked not tracked'}, left out of counts</small>` : ''}
-      ${oc || nt || dml ? `<small>${[dml ? `${mlText(dml)} drinks` : '', oc ? `${oc} output ${oc === 1 ? 'entry' : 'entries'}${outMl(d).n ? `, ${mlText(outMl(d).ml)}` : ''}` : '', nt ? 'has a note' : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></button>`; }).join('');
+      ${oc || nt || dml ? `<small>${[dml ? `${mlText(dml)} drinks` : '', oc ? wkOut(d) : '', nt ? 'has a note' : ''].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</span></button>`; }).join('');
   h += `</div>`;
   paint(h + tabBar());
 }
@@ -850,13 +882,13 @@ function renderDay() {
   const dks = drinksOn(d).slice().reverse();
   const drow = x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`;
   const orow = o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}<small>${outBits(o)}${o.note ? ' · ' + esc(o.note) : ''}</small></span><span class="n">${o.score}/10</span></button>`;
-  const moreHtml = `<details class="more"><summary>Fat, sodium${trackOn('mg') ? ', potassium and magnesium' : ' and potassium'}</summary><div class="ls"><button class="row" data-src="fat"><span>Fat</span><span class="n">${t.nofat ? 'at least ' : ''}${fmt1(t.fat)} g ›</span></button><button class="row" data-src="sod"><span>Sodium</span><span class="n">${t.nosod ? 'at least ' : ''}${fmt(t.sod)} mg ›</span></button><button class="row" data-src="pot"><span>Potassium</span><span class="n">${t.nopot ? 'at least ' : ''}${fmt(t.pot)} mg ›</span></button>${trackOn('mg') ? `<button class="row" data-src="mg"><span>Magnesium${t.noMg ? `<small>${t.mgN ? `${t.noMg} ${t.noMg === 1 ? 'food or drink has' : 'foods or drinks have'} no magnesium number, so the real total is higher. Tap to see which` : 'None of these foods has a magnesium number yet. Foods from the food list have one; for your own, add it in Edit this food.'}</small>` : ''}</span><span class="n">${t.mgN ? `${t.noMg ? 'at least ' : ''}${fmt(t.mg)} mg` : 'no number'}${S.mgAim && t.mgN ? ` of ${fmt(S.mgAim)}` : ''} ›</span></button>` : ''}</div><p class="note">Counts only foods where these numbers are known, so "at least" means some foods had no number. Tap one to see where it came from.${trackOn('mg') ? '' : ' <button class="lk" data-a="mgSet" style="min-height:auto;padding:0;font-size:inherit">Track magnesium too?</button>'}</p></details>`;
+  const moreHtml = `<details class="more"><summary>Fat, sodium${trackOn('mg') ? ', potassium and magnesium' : ' and potassium'}</summary><div class="ls"><button class="row" data-src="fat"><span>Fat</span><span class="n">${t.nofat ? 'at least ' : ''}${fmt1(t.fat)} g ›</span></button><button class="row" data-src="sod"><span>Sodium</span><span class="n">${t.nosod ? 'at least ' : ''}${fmt(t.sod)} mg ›</span></button><button class="row" data-src="pot"><span>Potassium</span><span class="n">${t.nopot ? 'at least ' : ''}${fmt(t.pot)} mg ›</span></button>${trackOn('mg') ? `<button class="row" data-src="mg"><span>Magnesium${t.noMg ? `<small>${t.mgN ? `${t.noMg} ${t.noMg === 1 ? 'food or drink has' : 'foods or drinks have'} no magnesium number, so the real total is higher. Tap to see which` : 'None of these foods has a magnesium number yet. Foods from the food list have one; for your own, add it in Change this food.'}</small>` : ''}</span><span class="n">${t.mgN ? `${t.noMg ? 'at least ' : ''}${fmt(t.mg)} mg` : 'no number'}${S.mgAim && t.mgN ? ` of ${fmt(S.mgAim)}` : ''} ›</span></button>` : ''}</div><p class="note">Counts only foods where these numbers are known, so "at least" means some foods had no number. Tap one to see where it came from.${trackOn('mg') ? '' : ' <button class="lk" data-a="mgSet" style="min-height:auto;padding:0;font-size:inherit">Track magnesium too?</button>'}</p></details>`;
   const mds = medsOn(d), pls = planOpen(d);
-  const showTl = !!S.dayTimeline && (dks.length || outs.length || mds.length || pls.length);
-  if (dks.length || outs.length || mds.length || pls.length) h += `<div class="center" style="margin:6px 0 0"><button class="lk" data-a="dayTimeline" style="font-size:calc(var(--u)*14)">${S.dayTimeline ? 'Show as separate lists' : 'Show food, drinks and output as one timeline'}</button></div>`;
+  const showTl = dayMode() === 'time' && (dks.length || outs.length || mds.length || pls.length);
+  if (dks.length || outs.length || mds.length || pls.length) h += `<div class="mh" style="align-items:center;margin-bottom:0"><span class="note" style="margin:0">Show the day</span>${viewSeg()}</div>`;
   if (showTl) {
     const items = [...L.map(e => ({ t: e.time, k: 'food', h: fullRow(e) })), ...dks.map(x => ({ t: x.time, k: 'drink', h: drow(x) })), ...outs.map(o => ({ t: o.time, k: 'out', h: orow(o) })), ...mds.map(m => ({ t: m.time, k: 'med', h: medRow(m) })), ...pls.map(x => ({ t: x.tm, k: 'plan', h: planRow(d, x) }))].sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
-    h += `<div class="mh"><span role="heading" aria-level="2">The day in order</span><small>earliest first · tap one to change it</small></div><div class="ls tl">${items.map(x => `<div class="tli tl-${x.k}"><span class="tlk">${x.k === 'food' ? 'Food' : x.k === 'drink' ? 'Drink' : x.k === 'med' ? 'Took' : x.k === 'plan' ? 'Daily' : 'Output'}</span>${x.h}</div>`).join('')}</div>`;
+    h += `<div class="mh"><span role="heading" aria-level="2">The day in order</span><small>earliest first · tap one to change it</small></div><div class="ls tl">${items.map(x => `<div class="tli tl-${x.k}"><span class="tlk">${x.k === 'food' ? 'Food' : x.k === 'drink' ? 'Drink' : x.k === 'med' || x.k === 'plan' ? 'Med' : 'Output'}</span>${x.h}</div>`).join('')}</div>`;
     h += `<button class="go alt" data-a="dayEdit" style="margin-top:8px">Add or change food on this day</button>`;
     if (D.show.moreNumbers && L.length && t.hasMore) h += moreHtml;
   } else {
@@ -866,9 +898,9 @@ function renderDay() {
     if (D.show.moreNumbers && L.length && t.hasMore) h += moreHtml;
     if (trackOn('drinks') || dks.length) { h += `<div class="mh"><span role="heading" aria-level="2">Drinks</span><small>${dks.length ? mlText(dks.reduce((a, x) => a + x.ml, 0)) + ' · tap one to change it' : ''}</small></div>`;
       h += dks.length ? `<div class="ls">${dks.map(x => `<button class="row" data-drink="${x.id}"><span><span class="t">${time12(x.time)}</span>${esc(drinkName(x))}</span><span class="n">${mlText(x.ml)}</span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No drinks logged on this day.</p></div>`; }
+    if (mds.length || pls.length) h += `<div class="mh"><span role="heading" aria-level="2">Meds and supplements</span><small>${mds.length ? 'tap one to change it' : ''}</small></div><div class="ls">${[...mds.map(m => [m.time, medRow(m)]), ...pls.map(x => [x.tm, planRow(d, x)])].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]).join('')}</div>`;
     if (trackOn('output') || outs.length) { h += `<div class="mh"><span role="heading" aria-level="2">Output</span><small>${outs.length ? (outMl(d).n ? outMlText(outMl(d)) + ' · ' : '') + 'tap one to change it' : ''}</small></div>`;
     h += outs.length ? `<div class="ls">${outs.map(o => `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}<small>${outBits(o)}${o.note ? ' · ' + esc(o.note) : ''}</small></span></button>`).join('')}</div>` : `<div class="ls"><p class="empty">No output entries on this day.</p></div>`; }
-    if (mds.length || pls.length) h += `<div class="mh"><span role="heading" aria-level="2">Took</span><small>${mds.length ? 'tap one to change it' : ''}</small></div><div class="ls">${[...mds.map(m => [m.time, medRow(m)]), ...pls.map(x => [x.tm, planRow(d, x)])].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]).join('')}</div>`;
   }
   h += `<div class="mh"><span role="heading" aria-level="2">Count this day?</span><small>for your week and patterns</small></div><div class="chips" style="margin-bottom:6px">${MARKS.map(([k, w]) => `<button class="chip" data-a="dayMark" data-m="${k}" aria-pressed="${(dayMarkOf(d) || '') === k}">${w}</button>`).join('')}</div><p class="note" style="margin:0 0 4px">A day left out stays in your diary. It just doesn't count toward averages or patterns, because a missed or unusual day doesn't mean you didn't eat.</p>`;
   h += `<div class="mh"><span role="heading" aria-level="2">How the day went</span><small>just for you, optional</small></div><textarea class="in" id="dnote" rows="3" placeholder="Energy, mood, appetite, anything you noticed">${esc((S.dayNotes || {})[d] || '')}</textarea><p class="note" id="dsaved" role="status"></p>`;
@@ -922,12 +954,12 @@ function drinksCard(date) {
   const sum = L.length ? `<b class="dkt">${mlText(ml)} ${date === todayStr() ? 'today' : 'that day'}</b>${rh ? ` · ${mlText(rh)} of it rehydration` : ''} · last at ${time12(L[0].time)}` : 'none yet today';
   const lastD = (S.drinks || []).slice().sort((a, b) => (a.date + a.time) < (b.date + b.time) ? 1 : -1)[0], lt = lastD && drinkTypes().find(t => t.id === lastD.type && !t.hidden);
   const again = lt ? `<button class="dkag" data-a="drinkAgain">+ Same again<small>${esc(drinkName(lastD))}, ${lt.unit === 'sachet' && lastD.count !== 1 ? `${multWords(lastD.count || 1)} sachets, ` : ''}${mlText(lastD.ml)}</small></button>` : '';
-  if (!open) return `<section class="card dk dkf"><button class="dkh" data-a="drinksOpen" aria-expanded="false"><span><b>Drinks</b><small>${sum}</small></span><span class="chev">Add<span aria-hidden="true"> ⌄</span></span></button>${again}</section>`;
+  if (!open) return `<section class="card dk dkf"><button class="dkh" data-a="drinksOpen" aria-expanded="false"><span><b>Drinks</b><small>${sum}</small></span><span class="chev">Open<span aria-hidden="true"> ⌄</span></span></button>${again}</section>`;
   return `<section class="card dk"><button class="dkh" data-a="drinksClose" aria-expanded="true"><span><b>Drinks</b><small>${sum}</small></span><span class="chev">Close<span aria-hidden="true"> ⌃</span></span></button>
     <div class="dkb">${drinkTypes().filter(t => !t.hidden).map(t => `<button data-a="drink" data-k="${esc(t.id)}">${esc(shortName(t))}</button>`).join('')}</div>
     <button class="dknew" data-a="newDrink">+ New drink<small>a drink you just bought, from its label</small></button>
     ${again}
-    <p class="note" style="margin:6px 2px 0">Drinks you add show in Today so far. To stop tracking drinks, go to Settings, under What to track.</p></section>`;
+    <p class="note" style="margin:6px 2px 0">Drinks you add show in Today so far. To stop tracking drinks, go to Settings, under What I track.</p></section>`;
 }
 function drinkNums(t, d) { const k = t.unit === 'sachet' ? (d.count || 1) : d.ml / (t.base || 250); const v = x => x == null ? null : x * k;
   const o = { cal: v(t.cal), pro: v(t.pro), sod: v(t.sod), pot: v(t.pot), mg: v(t.mg), est: !!t.est }; if (t.fat != null) o.fat = v(t.fat); return o; }
@@ -987,7 +1019,7 @@ function drinkTypeSheet(id, after) {
     <p class="note" style="margin:12px 0 0"><b>If listed on the label</b> (leave empty if not)</p>
     <div class="two"><div><label class="f" for="tf">Fat (g)</label><input class="in" id="tf" inputmode="decimal" value="${v(t.fat)}"></div><div><label class="f" for="ts">Sodium (mg)</label><input class="in" id="ts" inputmode="decimal" value="${v(t.sod)}"></div></div>
     <div class="two"><div><label class="f" for="tk">Potassium (mg)</label><input class="in" id="tk" inputmode="decimal" value="${v(t.pot)}"></div>${trackOn('mg') ? `<div><label class="f" for="tmg">Magnesium (mg)</label><input class="in" id="tmg" inputmode="decimal" value="${v(t.mg)}"></div>` : '<div></div>'}</div>
-    ${trackOn('mg') ? '' : '<p class="note" style="margin:4px 0 0">Magnesium shows here once it\'s on in Settings, under What to track.</p>'}
+    ${trackOn('mg') ? '' : '<p class="note" style="margin:4px 0 0">Magnesium shows here once it\'s on in Settings, under What I track.</p>'}
     <label class="sw" style="border:0"><span>Show this button</span><input type="checkbox" id="tsh" ${t.hidden ? '' : 'checked'}></label>
     <p class="err" id="terr" role="alert"></p><button class="go" id="tok">${after ? (after.label || 'Save and add one now') : 'Save'}</button><div class="center"><button class="lk" id="tback">${after ? 'Cancel' : 'Back'}</button>${t0 && !DRINK_TYPES().some(x => x.id === t0.id) ? ' <button class="lk red" id="tdel">Delete</button>' : ''}</div>`, sh => {
     $('#tu', sh).onclick = ev => { const b = ev.target.closest('[data-u]'); if (!b) return; t.unit = b.dataset.u; sh.querySelectorAll('[data-u]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#tbn', sh).textContent = t.unit === 'sachet' ? 'Numbers below are for 1 sachet or scoop.' : 'Numbers below are for 250 ml (1 cup). If the label is for a different amount, like a 355 ml can, use the numbers for 250 ml or your best guess.'; };
@@ -1220,25 +1252,31 @@ async function browseSheet() {
   const qw = () => bq.toLowerCase().split(/[\s,]+/).filter(x => x && !STOP.has(x)).map(stem).filter(Boolean);
   const hits = x => { const w = qw(); if (!w.length) return true; const hay = (x.name + ' ' + (x.tags || '') + ' ' + x.g).toLowerCase().split(/[^a-z']+/).map(stem); return w.every(t => hay.some(h => h === t || (t.length > 2 && h.startsWith(t)))); };
   const bzRow = x => `<button class="row bz" data-bi="${x.k}" ${x.own ? 'disabled' : ''} aria-pressed="${!!x.own || pick.has(x.k)}"><span>${x.bang ? '<span class="bolt" title="Big boost for calories or protein">⚡</span> ' : ''}${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
-  const drawQ = () => { const L = items.filter(hits);
-    return (L.length ? `<p class="note" style="margin:8px 2px 4px">${L.length} ${L.length === 1 ? 'match' : 'matches'}</p>` + L.map(bzRow).join('') : `<p class="empty" style="margin:10px 2px">No "${esc(bq)}" in Browse yet.</p>`)
-      + `<div class="nf"><b>Not what you need?</b><button class="go alt" data-bzall="1">Search the full food list for "${esc(bq)}"</button><button class="go alt" data-bznew="1">+ Add "${esc(bq)}" as something new</button></div>`; };
+  // G1 (A, 2026-12-11): this box searches everything too, with a heading over each group
+  const drawQ = () => { const L = items.filter(hits), own = searchOwn(bq.trim().toLowerCase()).filter(f => !f.kind).slice(0, 6);
+    return (own.length ? srcHead('Your foods', 'tap one to add it') + own.map(f => `<button class="row" data-bo="${f.id}"><span>${esc(f.name)}<small>${f.once || f.removed ? 'Had before' : 'On my menu'} · ${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('') : '')
+      + srcHead('Everyday foods', L.length ? `${L.length} ${L.length === 1 ? 'match' : 'matches'} · tick to add` : `none for "${esc(bq.trim())}"`) + L.map(bzRow).join('')
+      + listSection(bq.trim(), i => `<button class="row" data-bl="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`, 8)
+      + cantFind(bq); };
   const draw = () => bq.trim() ? drawQ() : BORDER.filter(g => items.some(x => x.g === g)).map(g => (g === 'Takeout' && !showTake)
     ? `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:16px 2px 4px">Takeout<small>for when you order in</small></div><button class="go alt" data-showtake="1">Show ${items.filter(x => x.g === g).length} takeout dishes</button>`
     : `<div class="mh" role="heading" aria-level="2" id="bz-${g.replace(/\W/g, '')}" style="margin:12px 2px 4px">${esc(gName(g))}</div>` + items.filter(x => x.g === g).map(bzRow).join('')).join('')
     + `<div class="nf"><b>Not in the list?</b><button class="go alt" data-bzall="1">Search the full food list</button><button class="go alt" data-bznew="1">+ Something new</button></div>`;
   openSheet(`<h2>Browse foods</h2><p class="sub">Tick foods, then add them to today and your menu, or just your menu. ⚡ marks the biggest boosts for calories or protein. Ones marked "estimate" are close guesses: tap "Another brand?" later to match your package.</p>
-    <div class="srch">${icon.srch}<input id="bzq" type="search" placeholder="Find in Browse, like eggs or ham" autocomplete="off" aria-label="Find a food in Browse"></div>
-    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? `<button class="go alt" id="bzst" style="margin:0 0 8px">Add the ${STARTER.length} everyday foods</button>` : ''}<div id="bzj">${jump()}</div><div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzt" disabled>Tick foods to add</button><button class="go alt" id="bzok" hidden style="margin-top:8px">Just put them on my menu</button></div>`, sh => {
+    <div class="srch">${icon.srch}<input id="bzq" type="search" placeholder="Search all foods, like eggs or McDonald's" autocomplete="off" aria-label="Search your foods, everyday foods and the full food list"></div>
+    ${STARTER.some(([nm]) => !menuFoods().some(f => f.srcName === nm)) ? `<button class="go alt" id="bzst" style="margin:0 0 8px">Add the ${STARTER.length} everyday foods</button>` : ''}<div id="bzj">${jump()}</div><div id="bzl">${draw()}</div><div class="stick"><button class="go" id="bzt" disabled>Tick foods to add</button><button class="go alt" id="bzok" hidden style="margin-top:8px">Just keep them on my menu</button></div>`, sh => {
     const bst = $('#bzst', sh); if (bst) bst.onclick = () => addStarter();
     // A, 2026-12-08: adding to the menu from here can add to today at the same time
     const btn = $('#bzok', sh), bt = $('#bzt', sh), dw = day === todayStr() ? 'today' : shortDate(day);
-    const upd = () => { bt.disabled = !pick.size; bt.textContent = pick.size ? `Add ${pick.size === 1 ? 'it' : pick.size} to ${dw} + my menu` : 'Tick foods to add'; btn.hidden = !pick.size; btn.textContent = pick.size === 1 ? 'Just put it on my menu' : `Just put ${pick.size} on my menu`; };
+    const upd = () => { bt.disabled = !pick.size; bt.textContent = pick.size ? `Add ${pick.size === 1 ? 'it' : pick.size} and keep on my menu` : 'Tick foods to add'; btn.hidden = !pick.size; btn.textContent = pick.size === 1 ? 'Just keep it on my menu' : `Just keep ${pick.size} on my menu`; };
     sh.querySelectorAll('[data-jump]').forEach(j => j.onclick = () => { if (j.dataset.jump === 'Takeout' && !showTake) { showTake = true; $('#bzl', sh).innerHTML = draw(); } const t = $('#bz-' + j.dataset.jump.replace(/\W/g, ''), sh); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $('#bzq', sh).oninput = ev => { bq = ev.target.value; $('#bzj', sh).hidden = !!bq.trim(); const st0 = $('#bzst', sh); if (st0) st0.hidden = !!bq.trim(); $('#bzl', sh).innerHTML = draw(); };
     $('#bzl', sh).onclick = ev => { if (ev.target.closest('[data-showtake]')) { showTake = true; $('#bzl', sh).innerHTML = draw(); return; }
       if (ev.target.closest('[data-bzall]')) { closeSheet(true); tab = 'today'; query = bq.trim(); render(); const q = $('#q'); if (q) { q.scrollIntoView({ block: 'start' }); q.focus({ preventScroll: true }); } return; }
-      if (ev.target.closest('[data-bznew]')) return newChooser(bq.trim()); const b = ev.target.closest('[data-bi]'); if (!b || b.disabled) return; const k = +b.dataset.bi; pick.has(k) ? pick.delete(k) : pick.add(k); b.setAttribute('aria-pressed', pick.has(k)); upd(); };
+      if (ev.target.closest('[data-bznew]')) return newChooser(bq.trim());
+      const bo = ev.target.closest('[data-bo]'); if (bo) return logSheet(bo.dataset.bo);
+      const bl = ev.target.closest('[data-bl]'); if (bl) { const f = ensureListFood(+bl.dataset.bl); return logSheet(f.id); }
+      const b = ev.target.closest('[data-bi]'); if (!b || b.disabled) return; const k = +b.dataset.bi; pick.has(k) ? pick.delete(k) : pick.add(k); b.setAttribute('aria-pressed', pick.has(k)); upd(); };
     btn.onclick = () => { items.filter(x => pick.has(x.k)).forEach(addIdea);
       S.starterDone = true; save(); closeSheet(); render(); toast(`${pick.size} foods added to your menu`); };
     // one food: pick how much next. Several: each goes on at its usual amount, changeable from the list
@@ -1313,7 +1351,8 @@ const gotCls = id => !editMenu && justAdded && justAdded.id === id && justAdded.
 function renderOutput() {
   const isToday = day === todayStr();
   if (!draftOut || draftOut.date !== day) draftOut = { date: day, time: isToday ? nowTime() : '12:00', score: null, why: null, full: null, ml: null, feel: null, note: '' };
-  const days = [...new Set((S.outputs || []).map(o => o.date).concat((S.meds || []).map(m => m.date)))].sort().reverse().slice(0, 14);
+  // A (2026-12-11): Output is only for what comes out; meds live on Today and the day's page
+  const days = [...new Set((S.outputs || []).map(o => o.date))].sort().reverse().slice(0, 14);
   let h = `<header class="top"><button class="ic" data-a="prev" aria-label="Previous day">${icon.back}</button>
     <h1>Output<span class="d">${esc(isToday ? 'Today, ' + longDate(day) : longDate(day))}</span></h1>
     <button class="ic" data-a="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>${icon.fwd}</button>
@@ -1322,9 +1361,9 @@ function renderOutput() {
     <section class="card" id="oform"><b style="font-size:calc(var(--u)*17)">Log an emptying</b><p class="note" style="margin:4px 0 8px">Tap the closest. You'll check the time and save it on the next screen. Catching up? You can add several, one after another.</p>
       <div class="chips">${CONS.map(([w, n]) => `<button class="chip" data-ocw="${n}">${w}</button>`).join('')}</div></section>`;
   h += `<div class="mh"><span role="heading" aria-level="2">Logged</span><small>tap one to change or remove it</small></div>`;
-  h += days.length ? days.map(d => { const L = (S.outputs || []).filter(o => o.date === d).sort((a, b) => a.time < b.time ? 1 : -1), Md = medsOn(d);
-    const rows = [...L.map(o => ({ t: o.time, o })), ...Md.map(m => ({ t: m.time, m }))].sort((a, b) => a.t < b.t ? 1 : -1);
-    return `<div class="mh" style="margin-top:10px;font-size:calc(var(--u)*13.5);color:var(--mut)"><span role="heading" aria-level="2">${esc(d === todayStr() ? 'Today' : shortDate(d))}</span><small>${L.length} ${L.length === 1 ? 'time' : 'times'}${Md.length ? ` · took ${Md.length} ${Md.length === 1 ? 'thing' : 'things'}` : ''}${outMl(d).n ? ` · <b class="omt">${outMlText(outMl(d))}</b>` : ''}</small></div><div class="ls">${rows.map(({ o, m }) => m ? medRow(m) : `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}${outBits(o) || o.note ? `<small>${[outBits(o), esc(o.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="score" aria-label="${o.score} on the 1 to 10 scale">${o.score}<small>/10</small></span></button>`).join('')}</div>`; }).join('')
+  h += days.length ? days.map(d => { const L = (S.outputs || []).filter(o => o.date === d).sort((a, b) => a.time < b.time ? 1 : -1);
+    const rows = L.map(o => ({ t: o.time, o }));
+    return `<div class="mh" style="margin-top:10px;font-size:calc(var(--u)*13.5);color:var(--mut)"><span role="heading" aria-level="2">${esc(d === todayStr() ? 'Today' : shortDate(d))}</span><small>${L.length} ${L.length === 1 ? 'time' : 'times'}${outMl(d).n ? ` · <b class="omt">${outMlText(outMl(d))}</b>` : ''}</small></div><div class="ls">${rows.map(({ o, m }) => m ? medRow(m) : `<button class="row" data-out="${o.id}"><span><span class="t">${time12(o.time)}</span>${esc(consOf(o.score))}${outBits(o) || o.note ? `<small>${[outBits(o), esc(o.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="score" aria-label="${o.score} on the 1 to 10 scale">${o.score}<small>/10</small></span></button>`).join('')}</div>`; }).join('')
     : `<div class="ls"><p class="empty">Nothing logged yet.</p></div>`;
   h += `<section class="card" style="margin-top:16px"><b>Look for patterns</b><p class="note" style="margin:6px 0 8px">The ${PAT_NAME} tab works this out on your phone: how output is changing, your better and harder days, and foods worth a look.</p><button class="go alt" data-tab="patterns">Open ${PAT_NAME}</button></section><div class="center"><button class="lk" data-a="outputOff" style="color:var(--mut);font-size:calc(var(--u)*14)">Stop tracking output</button></div>`;
   paint(h + tabBar());
@@ -1406,7 +1445,7 @@ function planAct(key, act) {
   const m = { id: uid(), date: d, time: tm, typeId: t.id, name: t.name, amt: t.sched.amt || 1, unit: t.sched.unit || 'dose', note: '', plan: tm };
   S.meds.push(m); save(); render(); toast(`Took ${t.name}, ${medAmt(m)}`, () => { S.meds = S.meds.filter(x => x.id !== m.id); save(); render(); }, () => medSheet(m.id), 'Change');
 }
-// Meds and supplements (A, 2026-12-10): its own card on Today, switched on in Settings > What to track.
+// Meds and supplements (A, 2026-12-10): its own card on Today, switched on in Settings > What I track.
 // E1: folded to one line like Drinks. G1: the list and times are set up in Settings; this card only logs.
 function tookCard() {
   const T = medTypes(), took = medsOn(day).filter(m => !m.plan), plan = planFor(day).sort((a, b) => a.tm < b.tm ? -1 : 1), dw = day === todayStr() ? 'today' : 'that day', open = !!S.medsOpen;
@@ -1521,20 +1560,6 @@ function schedCompare(days) {
     const txt = [part(took, 'Days you took every dose'), part(skip, 'Days you skipped one')].filter(Boolean).join('. ');
     return `<p style="margin:10px 0 0"><b>${esc(t.name)}, on a schedule</b><br><span>${txt ? txt + '.' : 'Shows once you have days with output logged since you set it up.'}</span></p>`; }).join('');
 }
-// Patterns: output in the 2 to 12 hours after each time you took it, next to your overall average
-function patMeds(days) {
-  const keep = new Set(days.map(x => x.d)), M = (S.meds || []).filter(m => keep.has(m.date)); if (!M.length && !medTypes().some(t => t.sched)) return '';
-  const outs = (S.outputs || []).filter(o => keep.has(o.date) && o.score), H = 3600e3; if (!outs.length) return '';
-  const overall = outs.reduce((s, o) => s + o.score, 0) / outs.length, by = new Map();
-  M.forEach(m => { const k = m.typeId || m.name; if (!by.has(k)) by.set(k, { name: (medTypes().find(t => t.id === m.typeId) || m).name, L: [] }); by.get(k).L.push(m); });
-  const rows = [...by.values()].map(r => { const seen = new Map(), per = r.L.map(m => { const t0 = atMs(m.date, m.time), os = outs.filter(o => { const t = atMs(o.date, o.time); return t >= t0 + 2 * H && t <= t0 + 12 * H; }); os.forEach(o => seen.set(o.id, o)); return { m, os }; });
-    const all = [...seen.values()]; return { ...r, per, avg: all.length ? all.reduce((s, o) => s + o.score, 0) / all.length : null, n: all.length }; });
-  const line = r => r.avg == null ? 'No output logged in the 12 hours after yet.' : `Output 2 to 12 hours after averaged ${fmt1(r.avg)} (${esc(consOf(Math.round(r.avg)).toLowerCase())}). Your overall average: ${fmt1(overall)}.`;
-  return `<div class="mh"><span role="heading" aria-level="2">Things you took</span><small>output 2 to 12 hours after</small></div><section class="card">${rows.map(r => `<details class="pfood"><summary><b>${esc(r.name)}</b> <span class="note">(${r.L.length} ${r.L.length === 1 ? 'time' : 'times'}${r.L.length < 5 ? ', early hint' : ''})</span><br><span>${line(r)}</span></summary>
-    <ul>${r.per.slice().reverse().map(({ m, os }) => `<li><button class="lk" data-a="patDay" data-d="${m.date}" style="min-height:36px;padding:0">${esc(shortDate(m.date))}</button>, ${esc(time12(m.time))}, ${esc(medAmt(m))}: ${os.length ? `${os.length} after, averaging ${fmt1(os.reduce((s, o) => s + o.score, 0) / os.length)}` : 'no output logged after'}</li>`).join('')}</ul></details>`).join('')}
-    ${schedCompare(days)}
-    <p class="note" style="margin:8px 0 0">Amounts and timing vary, so this is a hint to talk over with your care team, not proof.</p></section>`;
-}
 async function exportForAnalysis(msg) {
   const days = S.log.map(e => e.date).concat((S.outputs || []).map(o => o.date)).sort();
   const data = {
@@ -1554,14 +1579,14 @@ function results() {
   const q = query.trim().toLowerCase();
   if (!q) return '';
   const hit = searchOwn(q);
-  const lh = searchList(q, 12);
+  const lh = brandOf(q) ? [0] : searchList(q, 12);
   const { full, close } = LIST ? ideaSearch(q) : { full: [], close: [] };
   const row = x => `<button class="row" data-idea="${x.k}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
   return `<div class="res">${ownHead(hit, query.trim())}${hit.map(f => `<button class="row" data-tap="${f.id}"><span>${esc(f.name)}<small>${f.once || f.removed ? 'Had before' : 'On my menu'} · ${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
-    ${full.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Food ideas and takeout</span><small>estimates</small></div>${full.map(row).join('')}` : ''}
-    ${LIST ? (lh.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Food list</span><small>USDA</small></div>${lh.map(i => `<button class="row" data-list="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('')}` : '') : `<p class="note">${LISTERR ? 'The food list could not load. Your own foods still work.' : 'Loading the food list...'}</p>`}
+    ${full.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Everyday foods and takeout</span><small>from Browse, some estimates</small></div>${full.map(row).join('')}` : ''}
+    ${listSection(query.trim(), i => `<button class="row" data-list="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`)}
     ${close.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">${lh.length ? 'Other ideas' : 'Close matches'}</span><small>pick the nearest one</small></div>${close.slice(0, lh.length ? 2 : 4).map(row).join('')}` : ''}
-    <button class="row" data-a="newFood" data-name="${esc(query.trim())}"><span><b>Add "${esc(query.trim())}" as something new</b><small>From a store, homemade, or a best guess</small></span></button>
+    ${cantFind(query.trim())}
     <div class="center"><button class="lk" data-a="clearQ" style="font-size:calc(var(--u)*14)">Clear the search and show my menu</button></div></div>`;
 }
 // food ideas and takeout: every word found is a full match; otherwise the ones sharing the most words are close matches
@@ -1995,9 +2020,9 @@ function buildSheet(bid, eid, draft) {
     <label class="f" for="tm">${e ? 'Time' : 'When'}</label><input class="in" id="tm" type="time" value="${esc(st.time)}">
     <p class="err" id="smerr" role="alert"></p>
     <div class="stick"><button class="go" id="ok">${okLabel()}</button></div>
-    <label class="f" for="smname">${st.batch ? 'Give the batch a name (optional)' : 'Save it to my menu too? Give it a name (optional)'}</label><input class="in" id="smname" placeholder="${bid === 'smoothie' ? 'e.g. Berry smoothie' : 'e.g. Bagel sandwich'}" maxlength="60" value="${esc(st.name || '')}">
-    <button class="go alt" id="savecombo" ${st.batch && !e ? 'hidden' : ''}>${e ? 'Save changes + put it on my menu' : 'Add to today + put it on my menu'}</button><p class="note" style="margin:4px 0 0">It goes in Meals on your menu, so next time it's one tap.</p>
-    ${e ? `<div class="center"><button class="lk red" id="del">Remove this from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>` : ''}`, sh => {
+    <label class="f" for="smname">${st.batch ? 'Give the batch a name (optional)' : 'Keep it on my menu? Give it a name (optional)'}</label><input class="in" id="smname" placeholder="${bid === 'smoothie' ? 'e.g. Berry smoothie' : 'e.g. Bagel sandwich'}" maxlength="60" value="${esc(st.name || '')}">
+    <button class="go alt" id="savecombo" ${st.batch && !e ? 'hidden' : ''}>${e ? 'Save and keep on my menu' : 'Add and keep on my menu'}</button><p class="note" style="margin:4px 0 0">It goes in Meals on your menu, so next time it's one tap.</p>
+    ${e ? `<div class="center"><button class="lk red" id="del">Remove from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>` : ''}`, sh => {
     const keepDraft = () => { if (e) return; S.bDraft = { bid, parts: st.parts, time: st.time, name: st.name, batch: st.batch, share: st.share, keepDays: st.keepDays, regular: st.regular }; save(); }; keepDraft();
     const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smin', sh).innerHTML = inList(); $('#smbx', sh).innerHTML = batchBox(); $('#smt', sh).innerHTML = total(); $('#ok', sh).textContent = okLabel(); const sc = $('#savecombo', sh); if (sc) sc.hidden = st.batch && !e; keepDraft(); };
     $('#smin', sh).onclick = ev => { const b = ev.target.closest('[data-amt]'); if (!b) return; st.time = $('#tm', sh).value || st.time; buildAmount(bid, eid, st, st.parts[+b.dataset.amt]); };
@@ -2117,10 +2142,10 @@ function buildPick(bid, eid, st, slot) {
 // foods picked from the list before magnesium was added get it now (only where the usual amount's grams are known)
 function backfillMg() { let n = 0; const ix = new Map(LIST.foods.map((x, i) => [x[0], i]));
   S.foods.forEach(f => { if (f.src !== 'usda' || f.mg != null || !f.g || !ix.has(f.srcName)) return; const x = LIST.foods[ix.get(f.srcName)]; if (x[6] != null) { f.mg = x[6] * f.g / 100; n++; } }); if (n) save(); }
-let LIST = null, LISTERR = false, LISTL = null, LISTP = null;
+let LIST = null, LISTERR = false, LISTL = null, LISTP = null, LISTZ = null, BRANDS = [];
 function loadList() {
   if (LIST || loadList.p) return loadList.p;
-  loadList.p = fetch('usda-sr28.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { LIST = d; LISTP = d.foods.map(f => plainName(f[0])); backfillMg(); LISTL = d.foods.map((f, i) => (LISTP[i] + ' | ' + f[0]).toLowerCase()); if (query) { const el = $('#results'); if (el) el.innerHTML = results(); } })
+  loadList.p = fetch('usda-sr28.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { LIST = d; LISTP = d.foods.map(f => plainName(f[0])); backfillMg(); LISTL = d.foods.map((f, i) => (LISTP[i] + ' | ' + f[0]).toLowerCase().replace(/['’.]/g, '')); LISTZ = LISTL.map(x => squash(x.split(' | ')[1] || x)); makeBrands(); if (query) { const el = $('#results'); if (el) el.innerHTML = results(); } })
     .catch(() => { LISTERR = true; loadList.p = null; const el = $('#results'); if (el && query) el.innerHTML = results(); });
   return loadList.p;
 }
@@ -2130,17 +2155,63 @@ const SYN = [[/^baking powder$/, 'baking powder double-acting sodium aluminum'],
   [/\bchips\b/, 'potato chips'], [/\bketchup\b/, 'catsup'], [/\bpb\b/, 'peanut butter'], [/\boj\b/, 'orange juice'], [/\byoghurt\b/, 'yogurt'], [/\bhot dog\b/, 'frankfurter'], [/\bjello\b|\bjell-o\b/, 'gelatin dessert'],
   [/\bsub\b/, 'submarine sandwich'], [/\bpotato salad\b/, 'potato salad'], [/\bmashed potato(es)?\b/, 'mashed'], [/\bpasta salad\b/, 'pasta salad'], [/\bgranola bar\b/, 'granola bar'], [/\bhash ?browns?\b/, 'hash brown'], [/\bscrambled eggs?\b/, 'egg scrambled'], [/\bboiled eggs?\b/, 'egg hard-boiled']];
 const synOf = q => { for (const [r, v] of SYN) if (r.test(q)) return v; return null; };
+
+/* ---------- G1, H1, I1 (A, 2026-12-11): one search everywhere, restaurants and brands, and what to do when it isn't there ---------- */
+const squash = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
+// brands and restaurants in the food list: names like "McDONALD'S, Chicken McNUGGETS". A brand needs 4 or more items.
+function makeBrands() {
+  const m = new Map(); LIST.foods.forEach((f, i) => { const p = f[0].split(',')[0].trim(); if (!/[A-Z]{2,}/.test(p) && !/'S\b/i.test(p)) return; const k = squash(p); if (k.length < 3) return; if (!m.has(k)) m.set(k, { name: p, idx: [] }); m.get(k).idx.push(i); });
+  BRANDS = [...m.values()].filter(b => b.idx.length >= 4);
+  // shown as "McDonald's, Chicken McNuggets" rather than the list's capitals; matching still uses the list's own name
+  BRANDS.forEach(b => { const nb = niceBrand(b.name); b.idx.forEach(i => { LISTP[i] = LISTP[i].replace(b.name, nb).split(' ').map(capsWord).join(' '); }); });
+}
+const RESTAURANTS = /^(mcdonalds|burgerking|kfc|wendys|subway|tacobell|popeyes|dennys|applebees|crackerbarrel|olivegarden|tgifridays|pizzahut|carrabbas|ontheborder|dominos|papajohns|littlecaesars|chickfila|arbys|sonic|dairyqueen)/;
+const NICE_BRAND = { mcdonalds: "McDonald's", kfc: 'KFC', wendys: "Wendy's", dennys: "Denny's", applebees: "Applebee's", tgifridays: "TGI Friday's", carrabbasitaliangrill: "Carrabba's Italian Grill", kelloggs: "Kellogg's", campbells: "Campbell's", mothers: "Mother's", udis: "Udi's" };
+const capsWord = w => { const m = w.match(/^(Mc)?([A-Z][A-Z'&.-]{3,})$/); return m ? (m[1] || '') + m[2][0] + m[2].slice(1).toLowerCase() : w; };
+const niceBrand = n => NICE_BRAND[squash(n)] || n.split(' ').map(capsWord).join(' ');
+// a search that is only a brand or restaurant name ("mcdonalds", "kfc") gets every item from it, so nothing is hidden past the first few
+function brandOf(q) {
+  const qz = squash(q); if (!LIST || qz.length < 3) return null;
+  const hits = BRANDS.filter(b => squash(b.name).startsWith(qz)); if (!hits.length) return null;
+  // the words typed must all be part of the brand name; "mcdonalds nuggets" is a normal search
+  if (q.trim().split(/\s+/).length > 1 && !squash(hits[0].name).startsWith(qz)) return null;
+  const idx = [...new Set(hits.flatMap(b => b.idx))].sort((a, b) => LISTP[a].localeCompare(LISTP[b]));
+  const name = hits.map(b => b.name).sort((a, b) => a.length - b.length)[0];
+  return { name: niceBrand(name), idx, rest: RESTAURANTS.test(squash(name)) };
+}
+// the full food list part of any search, with the row each window needs
+function listSection(q, mkRow, n = 12) {
+  if (!LIST) return `<p class="note">${LISTERR ? 'The food list could not load. Your own foods still work.' : 'Loading the food list...'}</p>`;
+  const br = brandOf(q);
+  if (br) return srcHead(`${esc(br.name)}: all ${br.idx.length} items`, 'full food list, US values') + `<p class="note" style="margin:0 2px 4px">Add a word to narrow it, like "${esc(q.trim())} ${br.rest ? 'nuggets' : 'soup'}".</p>`
+    + br.idx.slice(0, 12).map(mkRow).join('') + (br.idx.length > 12 ? `<details class="more"><summary>Show all ${br.idx.length}</summary>${br.idx.slice(12).map(mkRow).join('')}</details>` : '');
+  const lh = searchList(q.toLowerCase(), n); return lh.length ? srcHead('Full food list', 'USDA, plain foods and some brands') + lh.map(mkRow).join('') : srcHead('Full food list', `nothing for "${esc(q.trim())}"`);
+}
+// I1: under every search
+const cantFind = q => { const v = esc(q.trim()), w = q.trim().split(/\s+/);
+  return `<div class="nf cf"><b>Can't find it?</b><p class="note" style="margin:2px 0 6px">${w.length > 1 ? `Try fewer words, like just "${esc(w[w.length - 1])}", or another spelling.` : 'Try another word or spelling, or the brand.'} Or:</p>
+    <button class="go alt" data-cf="guess" data-q="${v}">Pick the closest match and a size</button>
+    <button class="go alt" data-cf="label" data-q="${v}">Copy the numbers from a label or the restaurant's website</button>
+    <button class="go alt" data-cf="num" data-q="${v}">I only know the calories</button>
+    <button class="go alt" data-cf="new" data-q="${v}">+ Something new: "${v}"</button></div>`; };
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-cf]'); if (!b) return; const q = b.dataset.q || '';
+  ({ guess: () => guessSheet(q), label: () => labelSheet({ name: q, ask: true }), num: () => quickNumbers(q), new: () => newChooser(q) })[b.dataset.cf](); });
+// after a restaurant item: add a side and a drink to the same entry
+const sideRank = t => /fries/i.test(t) ? 3 : /hash brown|side salad|shake|drink/i.test(t) ? 2 : /sauce|dressing/i.test(t) ? 1 : 0;
+const mealMore = e => { const f = e && e.foodId ? food(e.foodId) : null; if (!f) return []; const br = f.src === 'usda' && f.srcName ? brandOf(f.srcName.split(',')[0]) : null;
+  if ((br && br.rest) || groupOf(f) === 'Takeout') return [['+ Make it a meal', () => addToSheet(e.id, br ? squash(br.name) : 'fries')]]; return []; };
 function searchList(q, n) {
   const sy = synOf(q.toLowerCase()); if (sy && sy !== q.toLowerCase()) { const a = searchList0(q, n), b = searchList0(sy, n); return [...new Set([...b, ...a])].slice(0, n); }
   return searchList0(q, n);
 }
 function searchList0(q, n) {
   if (!LIST) { loadList(); return []; }
-  const w = q.split(/\s+/).filter(Boolean).map(x => x.replace(/s$/, ''));
+  // H1 (A, 2026-12-11): forgiving spelling: apostrophes and dots don't matter, and the words can run together ("mc donalds", "mcdonalds", "McDonald's")
+  const q2 = q.toLowerCase().replace(/['’.]/g, ''), w = q2.split(/\s+/).filter(Boolean).map(x => x.replace(/s$/, '')), qz = squash(q2);
   const out = [];
   for (let i = 0; i < LISTL.length; i++) {
     const nm = LISTL[i];
-    if (!w.every(x => nm.includes(x))) continue;
+    if (!w.every(x => nm.includes(x)) && !(qz.length >= 4 && LISTZ[i].includes(qz))) continue;
     out.push([rank(LISTP[i].toLowerCase(), w), i]);
   }
   return out.sort((a, b) => a[0] - b[0]).slice(0, n).map(x => x[1]);
@@ -2154,7 +2225,7 @@ const MEAT_PC = /^(beef|pork|lamb|veal|chicken|turkey|fish|game meat)\b/i, MEAT_
 const listMeasures = i => { const x = LIST.foods[i], m = (x[7] || []).filter(a => a[1] > 0).map(a => [niceM(a[0]), a[1]]); if (!m.length) return [['100 g', 100]];
   if (MEAT_PC.test(x[0]) && /cooked|roasted|broiled|braised|grilled|baked|stewed|simmered/i.test(x[0]) && !MEAT_NOT.test(x[0])) { const t = m.find(a => /^3 oz/.test(a[0])); return t ? [t, ...m.filter(a => a !== t)] : [['3 oz', 85], ...m]; }
   const nm = x[0], firstOf = re => m.find(a => re.test(a[0])), lead = t => [t, ...m.filter(a => a !== t)];
-  const eatOut = /fast food|restaurant|^[A-Z'&. ]{4,},/.test(nm);
+  const eatOut = /fast food|restaurant/i.test(nm) || /^[A-Z'&. ]{4,},/.test(nm);
   const head = nm.split(',')[0];
   if (/^(salad dressing|dressing|mayonnaise|sauce|syrups?|gravy|dips?|salsa|catsup|ketchup|mustard$|honey$|jams?|jell(y|ies)$|preserves|marmalades?|.*\bspreads?$|oil|butter$|butter, (salted|without)|margarine|cream cheese|sour cream|hummus|pesto|relish|frostings?|.*topping|shortening|lard$|miso$|cream$)/i.test(head) && !eatOut) {
     const t = firstOf(/^1 (tbsp|tablespoon)/) || firstOf(/^2 (tbsp|tablespoon)/); if (t) return lead(t);
@@ -2162,6 +2233,11 @@ const listMeasures = i => { const x = LIST.foods[i], m = (x[7] || []).filter(a =
   if (/^beverages|carbonated|soda|soft drink|juice|lemonade|\bwine\b|beer|cocktail|smoothie|energy drink|sports drink|^milk|milk, |drink/i.test(nm) && !/powder|dry mix|concentrate, frozen, undiluted|mix, dry/i.test(nm)) {
     const fl = m.find(a => a[1] < 100 && /fl oz/.test(a[0]));
     if (fl || m[0][1] < 100) { const t = firstOf(/^(1 cup|8 fl oz|1 can|12 fl oz|1 bottle|1 glass|5 fl oz)/); if (t) return lead(t); if (/fl oz/.test(m[0][0])) return [['1 cup (8 fl oz)', 240], ...m]; } }
+  // A (2026-12-11): restaurant and fast food items start at a real serving: one whole item, or a usual piece count (closest to 6, like 6 nuggets). 1 oz and other sizes stay as options.
+  if (eatOut || RESTAURANTS.test(squash(head))) {
+    const pcs = m.filter(a => /^\d+ pieces?\b/.test(a[0])).sort((a, b) => Math.abs(parseInt(a[0]) - 6) - Math.abs(parseInt(b[0]) - 6))[0];
+    const whole = pcs || m.find(a => !/^[\d.½¼¾⅓⅔]+ (oz|g|fl oz)\b/.test(a[0]) && !/removed/.test(a[0]));
+    if (whole) return lead(whole); }
   const dense = x[1] >= 250, aim = dense ? 30 : 140, bad = a => /melted|diced|chopped|shredded|crumbled|cubed|pureed|ground|yield|package|pie|loaf|container, ?\(|lb\b/i.test(a[0]) ? 1 : 0;
   const best = m.slice().sort((a, b) => bad(a) - bad(b) || Math.abs(Math.log(a[1] / aim)) - Math.abs(Math.log(b[1] / aim)))[0];
   const keepFirst = !bad(m[0]) && Math.abs(Math.log(m[0][1] / aim)) <= Math.abs(Math.log(best[1] / aim)) + 0.7;
@@ -2204,7 +2280,7 @@ function quickLog(id, again) {
     return toast(`${f.name} is already on ${day === todayStr() ? 'today' : 'this day'}. You added it ${agoText(lastQuick.at)}. Add another?`, null, () => quickLog(id, true), 'Add another', [['Change it', () => entrySheet(was)]]); }
   const e = makeEntry(f, isLeft(f) ? leftOf(f) || 1 : 1, f.usual || 'usual amount', day, defTime());
   S.log.push(e); save(); query = ''; lastQuick = { id, eid: e.id, at: Date.now() }; markAdded(id); render();
-  toast(`Added ${e.name}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change');
+  toast(`Added ${e.name}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change', mealMore(e));
 }
 
 /* ---------- keep the keyboard and VoiceOver in place when the page redraws ---------- */
@@ -2388,7 +2464,7 @@ function partSheet(eid, i) {
   }, () => entrySheet(eid));
 }
 
-// best guess at a menu section from a food's name, for "Add to today + my menu"
+// best guess at a menu section from a food's name, for "Add and keep on my menu"
 function guessGroup(f) {
   if (f.group && GROUPS.includes(f.group)) return f.group;
   const n = (f.srcName || f.name || '').toLowerCase();
@@ -2470,8 +2546,8 @@ function logSheet(id, opts = {}) {
     <div class="optp" id="pt" hidden><label class="f" for="tm">When did you have it?</label><input class="in" id="tm" type="time" value="${t0}"></div>
     <div class="optp" id="pn" hidden>${notesPicker(notes)}</div>
     ${onMenu ? `<button class="go" id="ok">Add to ${dayWord}</button>`
-      : `<button class="go" id="okm">Add to ${dayWord} + my menu</button><button class="go alt" id="ok" style="margin-top:8px">Add to ${dayWord} only</button><p class="note" style="margin:6px 2px 0">"+ my menu" keeps it in ${esc(grp)} for one tap next time. "Only" is for one-offs, like a pat of butter.</p>`}
-    <div class="foot">${opts.menuOnly || !onMenu ? `<button class="lk" id="mo">Just put it on my menu</button>` : ''}${f.brands && f.brands.length > 1 ? '' : '<button class="lk" id="brand">Another brand?</button>'}${f.recipe || f.src === 'recipe' ? `<button class="lk" id="edr">Change the ingredients</button>` : ''}${f.src === 'usda' ? '' : `<button class="lk" id="ed">Edit this food</button>`}</div>
+      : `<button class="go" id="okm">${addKeep(dayWord)}</button><button class="go alt" id="ok" style="margin-top:8px">Just this once</button><p class="note" style="margin:6px 2px 0">"Keep on my menu" puts it in ${esc(grp)} for one tap next time. "Just this once" is for one-offs, like a pat of butter.</p>`}
+    <div class="foot">${opts.menuOnly || !onMenu ? `<button class="lk" id="mo">Just keep it on my menu</button>` : ''}${f.brands && f.brands.length > 1 ? '' : '<button class="lk" id="brand">Another brand?</button>'}${f.recipe || f.src === 'recipe' ? `<button class="lk" id="edr">Change the ingredients</button>` : ''}${f.src === 'usda' ? '' : `<button class="lk" id="ed">Change this food</button>`}</div>
     ${f.src === 'usda' ? `<p class="note center" style="margin:0">Numbers from the USDA food list${f.srcName && f.srcName !== f.name ? `, where it's called "${esc(f.srcName)}"` : ''}.</p>` : ''}`, sh => {
     bindAmount(sh, f, st); bindNotes(sh, notes);
     wireToggle(sh, 'tgx', 'px'); wireToggle(sh, 'tgt', 'pt'); wireToggle(sh, 'tgn', 'pn');
@@ -2489,7 +2565,7 @@ function logSheet(id, opts = {}) {
     const logIt = () => { const e = makeEntry(f, st.mult, st.portion, day, $('#tm', sh).value || nowTime(), notes, st.est);
       if (extras.length) e.parts = extras.map(x => { const p = ingPart(x.f, x.mult, xPortion(x)); delete p.slot; return p; });
       S.log.push(e); save(); query = ''; return e; };
-    const done = (e, extra = '') => { closeSheet(); render(); toast(`Added ${e.name}${extras.length ? ' with ' + extras.map(x => x.f.name).join(', ') : ''}${extra}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change'); };
+    const done = (e, extra = '') => { closeSheet(); render(); toast(`Added ${e.name}${extras.length ? ' with ' + extras.map(x => x.f.name).join(', ') : ''}${extra}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change', extras.length ? [] : mealMore(e)); };
     $('#ok', sh).onclick = () => done(logIt());
     const okm = $('#okm', sh); if (okm) okm.onclick = () => { f.once = false; delete f.removed; f.group = grp; const e = logIt(); done(e, `. It's on your menu in ${grp}`); };
     const mo = $('#mo', sh); if (mo) mo.onclick = () => { f.once = false; delete f.removed; f.group = grp; save(); closeSheet(); render(); toast(`${f.name} is on your menu in ${grp}.`, () => { f.once = true; save(); render(); }, () => foodSheet(f.id), 'Change'); };
@@ -2513,7 +2589,7 @@ function entrySheet(eid) {
     <div class="optp" id="pt" hidden><label class="f" for="tm">When did you have it?</label><input class="in" id="tm" type="time" value="${esc(e.time)}"></div>
     <div class="optp" id="pn" ${notes.length ? '' : 'hidden'}>${notesPicker(notes)}</div>
     <button class="go" id="ok">Save changes</button>
-    <div class="foot">${food(e.foodId) && !food(e.foodId).kind ? '<button class="lk" id="brand">Different brand?</button>' : ''}${parts.length ? '<button class="lk" id="savemenu">Save this combination to my menu</button>' : ''}${e.date !== todayStr() ? '<button class="lk" id="again1">Have it again today</button>' : ''}<button class="lk red" id="del">Remove from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>`, sh => {
+    <div class="foot">${food(e.foodId) && !food(e.foodId).kind ? '<button class="lk" id="brand">Different brand?</button>' : ''}${parts.length ? '<button class="lk" id="savemenu">Keep this combination on my menu</button>' : ''}${e.date !== todayStr() ? '<button class="lk" id="again1">Have it again today</button>' : ''}<button class="lk red" id="del">Remove from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>`, sh => {
     const ag = $('#again1', sh); if (ag) ag.onclick = () => { const c = copyEntry(e, todayStr(), nowTime()); S.log.push(c); save(); closeSheet(); render(); toast(`Added ${e.name} to today`, () => { S.log = S.log.filter(x => x.id !== c.id); save(); render(); }); };
     bindAmount(sh, f, st); bindNotes(sh, notes);
     wireToggle(sh, 'tgt', 'pt'); wireToggle(sh, 'tgn', 'pn');
@@ -2540,15 +2616,15 @@ function addToSheet(eid, q) {
     <div class="srch">${icon.srch}<input id="aq" type="search" placeholder="Search, like maple syrup or banana" autocomplete="off" aria-label="Search for something to add" value="${esc(q || '')}"></div>
     <div id="ares"></div>
     <div class="stick"><button class="go" id="done">Done</button></div>
-    ${e.parts.length ? '<div class="center"><button class="lk" id="savemenu">Save this combination to my menu</button></div>' : ''}`, sh => {
+    ${e.parts.length ? '<div class="center"><button class="lk" id="savemenu">Keep this combination on my menu</button></div>' : ''}`, sh => {
     const draw = () => {
       const v = $('#aq', sh).value.trim().toLowerCase();
       const uc = useCounts();
       const own = v ? searchOwn(v).sort((a, b) => (groupOf(b) === 'Add-ons') - (groupOf(a) === 'Add-ons'))
         : menuFoods().filter(f => groupOf(f) === 'Add-ons').sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name));
-      const lh = v ? searchList(v, 10) : [];
+      const br = v ? brandOf(v) : null, lh = v ? (br ? br.idx.slice().sort((a, b) => sideRank(LISTP[b]) - sideRank(LISTP[a])) : searchList(v, 10)) : [];
       $('#ares', sh).innerHTML = !v && own.length ? `<div class="mh" style="margin:6px 2px"><span role="heading" aria-level="2">Your add-ons</span><small>tap one, or search above</small></div><div class="chips">${(!v && own.length > 12 && !allAdd ? own.slice(0, 12) : own).map(f => `<button class="chip" data-pick="${f.id}">${esc(f.name)}<span>${esc(f.usual || '')}</span></button>`).join('')}${!v && own.length > 12 && !allAdd ? `<button class="chip" id="addall">Show all ${own.length}</button>` : ''}</div>` : v ? `<div class="res">${ownHead(own, v)}${own.map(f => `<button class="row" data-pick="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
-        ${LIST ? listHead(lh.length) + lh.map(i => `<button class="row" data-pickl="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>` : '';
+        ${LIST ? (br ? srcHead(`${esc(br.name)}: all ${lh.length} items`, 'sides first') : listHead(lh.length)) + lh.map(i => `<button class="row" data-pickl="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>` : '';
       const aa = $('#addall', sh); if (aa) aa.onclick = () => { allAdd = true; draw(); };
       sh.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => partAmount(e, food(b.dataset.pick), v));
       sh.querySelectorAll('[data-pickl]').forEach(b => b.onclick = () => partAmount(e, ensureListFood(+b.dataset.pickl), v));
@@ -2778,22 +2854,20 @@ async function addInSheet(g, q) {
   // A, 2026-12-09: tick several, like Browse. Keys: "b<k>" for Browse foods, "l<i>" for the full food list
   const pick = new Map(), dw = day === todayStr() ? 'today' : shortDate(day);
   openSheet(`<h2>Add to ${esc(g)}</h2><p class="sub">Tick one or more, then add them to ${esc(dw)} and your menu, or just your menu.</p>
-    <div class="srch">${icon.srch}<input id="iq" type="search" placeholder="Find a food, like ${g === 'Fruit and vegetables' ? 'peas or mango' : g === 'Protein' ? 'ham or eggs' : 'cheese or toast'}" autocomplete="off" aria-label="Find a food to add to ${esc(g)}" value="${esc(q || '')}"></div>
-    <div id="ires"></div><div class="stick"><button class="go" id="iok" disabled>Tick foods to add</button><button class="go alt" id="imo" hidden style="margin-top:8px">Just put them on my menu</button></div>`, sh => {
+    <div class="srch">${icon.srch}<input id="iq" type="search" placeholder="Search all foods, like ${g === 'Fruit and vegetables' ? 'peas or mango' : g === 'Protein' ? 'ham or eggs' : 'cheese or toast'}" autocomplete="off" aria-label="Find a food to add to ${esc(g)}" value="${esc(q || '')}"></div>
+    <div id="ires"></div><div class="stick"><button class="go" id="iok" disabled>Tick foods to add</button><button class="go alt" id="imo" hidden style="margin-top:8px">Just keep them on my menu</button></div>`, sh => {
     const row = x => `<button class="row bz" data-ii="${x.k}" aria-pressed="${pick.has('b' + x.k)}"><span>${esc(x.name)}<small>${esc(x.label)}${x.est ? ' · estimate' : ''}${x.own ? ' · on your menu' : ''}</small></span><span class="n">${x.est ? '~' : ''}${fmt(x.cal)} cal<br>${fmt1(x.pro)} g</span></button>`;
     const lrow = i => `<button class="row bz" data-il="${i}" aria-pressed="${pick.has('l' + i)}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`;
     const ok = $('#iok', sh), mo = $('#imo', sh);
-    const upd = () => { const n = pick.size; ok.disabled = !n; ok.textContent = n ? `Add ${n === 1 ? 'it' : n} to ${dw} + my menu` : 'Tick foods to add'; mo.hidden = !n; mo.textContent = n === 1 ? 'Just put it on my menu' : `Just put ${n} on my menu`; };
+    const upd = () => { const n = pick.size; ok.disabled = !n; ok.textContent = n ? `Add ${n === 1 ? 'it' : n} and keep on my menu` : 'Tick foods to add'; mo.hidden = !n; mo.textContent = n === 1 ? 'Just keep it on my menu' : `Just keep ${n} on my menu`; };
     const draw = () => { const v = $('#iq', sh).value.trim(), items = LIST ? ideaItems() : [];
       const here = items.filter(x => x.g === g && browseMatch(x, v)), other = v ? items.filter(x => x.g !== g && x.g !== 'Takeout' && browseMatch(x, v)).slice(0, 6) : [];
-      const lh = full && v && LIST ? searchList(v.toLowerCase(), 12) : [];
       $('#ires', sh).innerHTML = `<div class="res">
         ${here.length ? `<div class="mh" style="margin:6px 2px 0"><span role="heading" aria-level="2">${v ? 'In ' + esc(g) : esc(g) + ' in Browse'}</span><small>plain everyday amounts</small></div>${here.map(row).join('')}` : v ? `<p class="note" style="margin:8px 2px">No "${esc(v)}" in ${esc(g)} yet.</p>` : ''}
         ${other.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Elsewhere in Browse</span></div>${other.map(row).join('')}` : ''}
-        ${lh.length ? `<div class="mh" style="margin:10px 2px 0"><span role="heading" aria-level="2">Full food list</span><small>USDA</small></div>${lh.map(lrow).join('')}` : ''}
-        </div><div class="nf"><b>Not what you need?</b>${v && !full ? `<button class="go alt" id="ifull">Search the full food list for "${esc(v)}"</button>` : !v ? '<p class="note" style="margin:0">Type above to search, or:</p>' : ''}<button class="go alt" data-inew="1">+ Something new${v ? `: "${esc(v)}"` : ''}</button></div>`;
-      const fb = $('#ifull', sh); if (fb) fb.onclick = () => { full = true; draw(); };
-      sh.querySelector('[data-inew]').onclick = () => newChooser($('#iq', sh).value.trim(), g); };
+        ${v ? listSection(v, lrow, 10) : ''}
+        </div>${v ? cantFind(v) : '<div class="nf"><b>Not here?</b><p class="note" style="margin:0">Type above to search everything, or:</p><button class="go alt" data-inew="1">+ Something new</button></div>'}`;
+      const ni = sh.querySelector('[data-inew]'); if (ni) ni.onclick = () => newChooser($('#iq', sh).value.trim(), g); };
     $('#ires', sh).onclick = ev => { const b = ev.target.closest('[data-ii],[data-il]'); if (!b) return;
       const key = b.dataset.ii != null ? 'b' + b.dataset.ii : 'l' + b.dataset.il;
       if (pick.has(key)) pick.delete(key); else pick.set(key, b.dataset.ii != null ? { b: +b.dataset.ii } : { l: +b.dataset.il });
@@ -2815,7 +2889,7 @@ function foodSheet(id, presetName, presetGroup) {
   const v = f ? JSON.parse(JSON.stringify(f)) : { name: presetName || '', usual: '', cal: '', pro: '', portions: [], boost: false, once: false, ...(presetGroup ? { group: presetGroup } : {}) };
   const st = { once: v.once, group: groupOf(v) };
   const prow = (p, i) => `<div class="prow" data-i="${i}"><input class="in" data-k="name" placeholder="e.g. my large bowl" value="${esc(p.name)}" aria-label="Amount name"><input class="in" data-k="mult" inputmode="decimal" placeholder="1.5" value="${p.mult ?? ''}" aria-label="How many of the usual amount"><button class="ic" data-k="x" aria-label="Remove this amount">×</button></div>`;
-  openSheet(`<h2>${isNew ? 'Add a food' : 'Edit ' + esc(v.name)}</h2><p class="sub">${f && f.source ? 'Where the numbers came from: ' + esc(f.source) + '. ' : ''}${isNew ? 'Numbers from the label, a recipe you\'ve worked out, or your best guess.' : 'Changes apply from now on. Days already logged keep their numbers.'}</p>
+  openSheet(`<h2>${isNew ? 'Add a food' : 'Change ' + esc(v.name)}</h2><p class="sub">${f && f.source ? 'Where the numbers came from: ' + esc(f.source) + '. ' : ''}${isNew ? 'Numbers from the label, a recipe you\'ve worked out, or your best guess.' : 'Changes apply from now on. Days already logged keep their numbers.'}</p>
     ${isNew ? '<button class="go alt" id="torec" style="margin:0 0 6px">Homemade? Add it up from the ingredients</button>' : f.recipe || f.src === 'recipe' ? '<button class="go alt" id="edrec" style="margin:0 0 6px">Change the ingredients</button>' : ''}
     <label class="f" for="fn">Name</label><input class="in" id="fn" value="${esc(v.name)}" placeholder="e.g. Greek yogurt">
     <label class="f">Menu section</label><div class="chips" id="fg">${GROUPS.map(g => `<button class="chip" data-g="${g}" aria-pressed="${groupOf(v) === g}">${g}</button>`).join('')}</div>
@@ -2824,7 +2898,7 @@ function foodSheet(id, presetName, presetGroup) {
     <label class="sw" style="border:0;margin-top:6px"><span>This is an estimate<small class="note" style="display:block;margin:0">Marked "estimate" wherever it shows</small></span><input type="checkbox" id="fe" ${v.est ? 'checked' : ''}></label>
     <details class="more"><summary>Fat, sodium${trackOn('mg') ? ', potassium and magnesium' : ' and potassium'} (if listed on the label)</summary><div class="three"><div><label class="f" for="ff">Fat (g)</label><input class="in" id="ff" inputmode="decimal" value="${v.fat ?? ''}"></div><div><label class="f" for="fs">Sodium (mg)</label><input class="in" id="fs" inputmode="decimal" value="${v.sod ?? ''}"></div><div><label class="f" for="fk">Potassium (mg)</label><input class="in" id="fk" inputmode="decimal" value="${v.pot ?? ''}"></div></div>${trackOn('mg') ? `<div style="max-width:33%"><label class="f" for="fm">Magnesium (mg)</label><input class="in" id="fm" inputmode="decimal" value="${v.mg != null ? +(+v.mg).toFixed(1) : ''}"></div>` : ''}</details>
     <label class="f">Other amounts you have (optional). Say how many of your usual amount each one is.</label><div id="pl">${(v.portions || []).map(prow).join('')}</div><button class="lk" id="pa">+ Add another amount</button>
-    ${isNew ? `<label class="f">Keep it?</label><div class="seg" id="keep"><button data-v="once" aria-pressed="${st.once}">Just this once</button><button data-v="menu" aria-pressed="${!st.once}">Add to my menu</button></div><p class="note" id="keepNote"></p>` : ''}
+    ${isNew ? `<label class="f">Keep it?</label><div class="seg" id="keep"><button data-v="once" aria-pressed="${st.once}">Just this once</button><button data-v="menu" aria-pressed="${!st.once}">Keep on my menu</button></div><p class="note" id="keepNote"></p>` : ''}
 
     <p class="err" id="ferr" role="alert"></p>
     ${isNew ? `<button class="go" id="saveLog">Save and add to ${day === todayStr() ? 'today' : esc(shortDate(day))}</button><button class="go alt" id="save">Just save it, without adding to today</button>`
@@ -2868,33 +2942,32 @@ function editTile(id) {
   const f = food(id); if (!f) return;
   if (!isBuild(f.kind)) return foodSheet(id);
   openSheet(`<h2>${esc(f.name)}</h2><p class="sub">This one builds a meal from its parts, so there are no numbers to edit.</p>
-    <button class="go alt" id="rm">Take it off my menu</button><button class="go" id="cl">Done</button>`, sh => {
+    <button class="go alt" id="rm">Take off my menu</button><button class="go" id="cl">Done</button>`, sh => {
     { const sb = $('#rm', sh); sb.onclick = sureFn(sb, () => { f.removed = true; save(); closeSheet(); render(); toast(`${f.name} is off your menu.`, () => { delete f.removed; save(); render(); }); }); }
     $('#cl', sh).onclick = closeSheet; });
 }
+// E1 (A, 2026-12-11): shorter, split by topic, with jump buttons at the top
 function helpSheet() {
-  openSheet(`<h2>How this app works</h2><div class="help">
-    <h3>Add what you eat</h3><p>Open a section of <b>My menu</b> and tap a food. It goes on today at your usual amount. A message at the bottom lets you <b>Change</b> it (amount, toppings, notes) or <b>Undo</b>, and the box shows a tick. Tap the same food again within 3 minutes and the app asks before adding a second one.</p>
-    <p>Not on your menu? Type in the <b>search</b> box. It looks through your foods, about 8,000 everyday foods and common takeout dishes, and shows the closest match. If nothing fits, add it as a new food.</p>
-    <h3>Build a meal</h3><p>Eggs, salads, pasta, rice bowls, sandwiches, tacos, plates, smoothies and more. Tick what went in and the app adds it up. Your last choices start ticked. Save a combination you have often as its own menu button.</p>
-    <h3>Change something you logged</h3><p>Tap it under <b>Today so far</b> to change the amount, time or notes, add a topping, or remove it.</p>
-    <h3>Bought a different brand?</h3><p>Yogurt, ice cream and similar foods change from brand to brand. Open the food and tap <b>Another brand?</b>, then copy the label. Both brands stay under one button: the amount screen shows them, and the one you had last is already picked, so one tap on your menu still adds it. Days already logged keep their numbers.</p>
-    <h3>Need a quick boost?</h3><p>When you're behind for the time of day, a few quick snack ideas show under your menu, each worked out for a normal snack size. Tap one to add it. <b>All snack ideas</b> lists them all, and you can stop any you don't like from being suggested.</p>
-    <h3>Having the same again?</h3><p>Under <b>Today so far</b>, tap <b>Same as yesterday</b> and tick what you're having again. Or open any food from an earlier day and tap <b>Have it again today</b>.</p>
-    <h3>Change your menu</h3><p>Tap <b>Edit</b> next to My menu. Then tap a food to rename it, move it to another section, fix its numbers or take it off your menu. Tap <b>Done</b> when you're finished. <b>Browse foods</b> has 100+ everyday foods to tick and add, with a search box at the top.</p>
-    <h3>See how you're doing</h3><p>The bars at the top fill as you eat. Gold means you reached the target. The <b>Week</b> tab shows each day; tap a day for everything you had and a note about how it went.</p>
-    <h3>Something new</h3><p>Tap <b>+ Something new</b> next to Browse foods and pick the closest. <b>It came with a label</b>: scan the barcode (the numbers come from Open Food Facts, a free list of packaged foods, and you check them against the label) or copy the Nutrition Facts box, then say how much you had and whether to keep it. <b>I cooked a batch</b>: add up the ingredients once, by searching or pasting the recipe's list; later, <b>Change the ingredients</b> fixes a forgotten one. <b>Build a meal or snack</b>: tick what went in this time, like a smoothie, sandwich, rice bowl, pasta dish or salad. <b>Someone else made it</b>: pick the closest match and a size. Only know the calories? <b>I only know the calories</b> takes calories and protein.</p>
-    <h3>Where did that come from?</h3><p>Tap the calories or protein bar to see which foods gave you the most today. On a day's page, tap fat, sodium, potassium or magnesium for the same.</p>
-    <h3>Catching up later</h3><p>Logging at the end of the day? Tap <b>Adding something from earlier?</b> above the search box and pick a time, like Lunch. Everything you add next goes at that time until you tap <b>Back to now</b>.</p>
-    <h3>Targets</h3><p>Use your dietitian's numbers if you have them. If not, <b>Help me work out my targets</b> in Settings gives an estimate from your age, height, weight, activity and goal. Both targets are a minimum to reach.</p>
-    <h3>Busy or unusual days</h3><p>A day with nothing logged is left out of your week counts. On a day you only partly tracked, or a fasting or unusual day, open it from <b>Week</b> and choose how to count it. It stays in your diary either way.</p>
-    <h3>Drinks and Output</h3><p>Tap <b>Drinks</b> under your menu for quick buttons with the time. Drinks you add show in <b>Today so far</b>. Bought a new drink, like an electrolyte mix? Tap <b>+ New drink</b> in Drinks and copy its label once; it becomes its own button. <b>Output</b> is for people with an ostomy: it logs each emptying with the time, the consistency in plain words, and, if you like, why you emptied and how much. Turn either one on or off in Settings, under What to track. A past day in the <b>Week</b> tab shows food, drinks and output together.</p>
-    <h3>Meds and supplements</h3><p>Turn it on in Settings, under What to track, then tap <b>My meds and supplements</b> to set up your list. Name each med, supplement or thickener once, like Imodium, psyllium or CBD, and say whether you take it as needed or every day at set times. Daily ones show on each day and count as taken on their own: tap <b>Skip</b> on a day you didn't take one. As-needed ones get a button on the Meds card on <b>Today</b>, with the amount. Everything shows on the day's page, and <b>Patterns</b> compares it with your output when that's on. The app can't send reminders, so use your phone's Clock or Reminders app for alarms.</p>
-    <h3>Weight and magnesium</h3><p>Both are optional, in Settings under What to track. Weight is a weekly weigh-in on the <b>Week</b> tab, with the trend on <b>Patterns</b>. Magnesium shows next to fat, sodium and potassium on each day's page. Foods from the food list have a magnesium number; for your own foods, add it in <b>Edit this food</b>.</p>
-    <h3>Patterns</h3><p>The <b>Patterns</b> tab is worked out on your phone from your diary. <b>Worth noticing</b> at the top shows casual notes, like a food that turns up on your best protein days. With Output on, it also shows how output is changing and foods worth a look. They're hints, not proof. <b>My last 2 weeks</b> puts everything on one screen to show someone or copy as text.</p>
-    <h3>Keep your diary safe</h3><p>Your diary lives only on this phone. Save a backup file in Settings now and then, especially before getting a new phone.</p>
-    <h3>A shortcut</h3><p>Pressing and holding a food on your menu opens its amount screen before adding it.</p></div>
-    <button class="go" id="cl">Got it</button>`, sh => { $('#cl', sh).onclick = closeSheet; }, settingsSheet);
+  const T = [['hf', 'Adding food'], ['hl', 'Catching up'], ['hn', 'Something new'], ['hc', 'Changing things'], ['hd', 'Your day'], ['hk', 'Drinks'], ['hm', 'Meds'], ['ho', 'Output'], ['hw', 'Weight'], ['hp', 'Patterns'], ['hs', 'Settings and backup']];
+  openSheet(`<h2>How this app works</h2><p class="sub">Tap a topic to jump to it.</p><div class="chips" id="hjump" style="margin-bottom:10px">${T.map(([id, n]) => `<button class="chip" data-hj="${id}">${n}</button>`).join('')}</div><div class="help">
+    <h3 id="hf">Adding food</h3><p>Open a section of <b>My menu</b> and tap a food. It goes on today at your usual amount. A message at the bottom lets you <b>Change</b> it (amount, toppings, notes) or <b>Undo</b>. Tap the same food again within 3 minutes and the app asks before adding a second one.</p>
+    <p>Not on your menu? <b>Browse foods</b> has everyday foods to tick and add. Every <b>search</b> box looks in three places, with a heading over each: your foods, everyday foods and takeout, and the full food list (about 8,000 foods). Spelling is forgiving. Type a restaurant or brand on its own, like mcdonalds, to see all its items, then add a word to narrow it. Nothing fits? <b>Can't find it?</b> under the results gives you other ways in. After a restaurant item, <b>+ Make it a meal</b> adds a side and a drink.</p>
+    <p>When you add a food, <b>Add and keep on my menu</b> puts it on your menu for one tap next time. <b>Just this once</b> adds it to today only; you can still find it by searching.</p>
+    <p>Bought a different brand? Open the food and tap <b>Another brand?</b>. Both brands stay under one button, and the one you had last is already picked.</p>
+    <h3 id="hl">Catching up</h3><p>Logging later? Tap <b>Adding something from earlier? Set the time first</b> above Browse foods and pick a time, like Lunch. Everything you add next goes at that time until you tap <b>Back to now</b>. For a past day, use the arrow at the top of Today.</p>
+    <p>Having the same again? Tap <b>Same as yesterday</b> under Today so far, or open a food from an earlier day and tap <b>Have it again today</b>.</p>
+    <h3 id="hn">Something new</h3><p>Tap <b>+ Something new</b> and pick the closest:</p><ul><li><b>It came with a label</b>: scan the barcode, or copy the Nutrition Facts box.</li><li><b>I cooked a batch</b>: add up the ingredients once, by searching or pasting the recipe. Then it's one tap.</li><li><b>Build a meal or snack</b>: tick what went in this time, like a smoothie, sandwich or pasta dish.</li><li><b>Someone else made it</b>: takeout or a dish from a friend. Pick the closest match and a size.</li></ul><p>Only know the calories? Tap <b>I only know the calories</b>.</p>
+    <h3 id="hc">Changing things</h3><p>Tap anything you logged to <b>Change</b> it or <b>Remove from today</b>. To change your menu, tap <b>Edit</b> next to My menu, then tap a food to rename it, move it, <b>Change this food</b> (its numbers), or <b>Take off my menu</b>.</p>
+    <h3 id="hd">Your day</h3><p>The bars at the top fill as you eat. Gold means you reached the target, and a target is a minimum. Tap a bar to see which foods gave you the most.</p>
+    <p><b>Today so far</b> lists the food, drinks and meds you logged, newest first. Output stays on its own tab. A day's page (<b>See the full day</b>, or a day on the <b>Week</b> tab) shows everything: <b>By time</b> puts food, drinks, meds and output in one list, and <b>By kind</b> groups them. It also has fat, sodium and potassium, how to count the day, and a note on how it went.</p>
+    <h3 id="hk">Drinks</h3><p>The <b>Drinks</b> card on Today has quick buttons, with a cup size and the time. Bought a new drink, like an electrolyte mix? Tap <b>+ New drink</b> and copy its label once; it becomes its own button.</p>
+    <h3 id="hm">Meds and supplements</h3><p>Set up your list in Settings, under <b>My meds and supplements</b>: name each one once, and say whether you take it as needed or every day at set times. As-needed ones get a button on the <b>Meds and supplements</b> card on Today. Daily ones show on each day and count as taken on their own (tap <b>Skip</b> if you didn't take one), or, if you choose, only when you tap <b>Taken</b>. It's a record only: the app can't send reminders.</p>
+    <h3 id="ho">Output</h3><p>For people with an ostomy. On the <b>Output</b> tab, tap the consistency. A form opens with the time filled in; nothing saves until you tap <b>Save</b>. After saving, the form stays open so you can add the next one, which helps when catching up at the end of a day.</p>
+    <h3 id="hw">Weight</h3><p>Log it from the <b>Week</b> tab or from any day's page. Once a week is plenty. The trend shows on Week and Patterns.</p>
+    <h3 id="hp">Patterns</h3><p>Worked out on your phone from your diary. <b>How the weeks went</b> sums up targets, drinks, output and weight. <b>Worth noticing</b> has casual notes. With Output on, <b>What might matter</b> lists foods, drinks and meds that output tends to be thicker or thinner after. They're hints, not proof. <b>My last 2 weeks</b> puts it all on one screen to show someone or copy as text.</p>
+    <h3 id="hs">Settings and backup</h3><p>Tap the gear at the top. <b>What I track</b> comes first: food is always on, and drinks, meds, output, magnesium and weight are optional. Your targets, a target helper and reminders to eat are there too.</p>
+    <p>Your diary lives only on this phone. Tap <b>Save a backup file</b> now and then, especially before getting a new phone. Deleting the app's icon deletes the diary too.</p>
+    </div><button class="go" id="cl" style="margin-top:12px">Got it</button>`, sh => { $('#cl', sh).onclick = closeSheet; $('#hjump', sh).onclick = ev => { const b = ev.target.closest('[data-hj]'); if (!b) return; const t = $('#' + b.dataset.hj, sh); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; }, settingsSheet);
 }
 
 /* ---------- settings ---------- */
@@ -2918,24 +2991,24 @@ function settingsSheet() {
   const tg = targetFor(todayStr()) || { cal: '', pro: '' };
   openSheet(`<h2>Settings</h2>${ABOUT}<p class="sub">Your diary is saved only on this phone. Nothing is sent anywhere.</p>
     <button class="go alt" data-a="help" id="hlp" style="margin:0 0 16px">How this app works</button>
+    <div id="trk" style="margin:0 0 22px"><b>What I track</b><p class="note">Food is always on. Everything else is optional: switch on what helps you, any time. Switching one off hides it but keeps anything already logged.</p>
+    ${(() => { // A (2026-12-10): every extra is a plain on/off; the ones with a list or details get a "My ..." row under the switch, all alike
+      const sw = (id, k, name, note) => `<label class="sw"><span>${name}<small class="note" style="display:block;margin:0">${note}</small></span><input type="checkbox" id="${id}" ${trackOn(k) ? 'checked' : ''}></label>`;
+      const sub = (id, k, name, note) => `<button class="row" id="${id}" data-for="${k}" style="border-top:1px solid var(--line);padding-left:16px" ${trackOn(k) ? '' : 'hidden'}><span>${name}<small>${note}</small></span><span class="n">›</span></button>`;
+      return sw('trd', 'drinks', 'Drinks', 'Adds a Drinks card on Today: quick buttons for water, tea, coffee and more, with the time')
+        + sub('dtb', 'drinks', 'My drink buttons', esc(drinkTypes().filter(t => !t.hidden).map(t => t.name).join(', ')) || 'Nothing yet. Tap to add your drinks.')
+        + sw('trm', 'meds', 'Meds and supplements', 'Adds a Meds and supplements card on Today: things you take as needed, or at set times each day. A record only, with no reminders')
+        + sub('mml', 'meds', 'My meds and supplements', medTypes().length ? esc(medTypes().map(t => t.name).join(', ')) : 'Nothing yet. Tap to set up your list and times.')
+        + sw('tro', 'output', 'Output', 'Adds an Output tab at the bottom, to log each emptying: when, why and consistency')
+        + sw('trmg', 'mg', 'Magnesium (optional)', 'Adds a line under your bars on Today. Often low with a high output ileostomy')
+        + sub('mgs', 'mg', 'Magnesium details', `Why it matters${S.mgAim ? `, and your aim: ${fmt(S.mgAim)} mg a day` : ', and an optional aim from your care team'}`)
+        + sw('trw', 'weight', 'Weight', 'Adds a Weight card on the Week tab and on each day, with the trend on Patterns'); })()}</div>
     <b>Your targets</b><p class="note">From your dietitian, or worked out with the helper below. A target is a minimum: going past it is a bonus. A change applies from today; past days keep the targets they had.</p>
     <div class="two"><div><label class="f" for="sc">Calories a day</label><input class="in" id="sc" inputmode="numeric" value="${tg.cal}"></div><div><label class="f" for="sp">Protein a day (g)</label><input class="in" id="sp" inputmode="decimal" value="${tg.pro}"></div></div>
     <p class="err" id="serr" role="alert"></p><button class="go" id="st">Save targets</button><button class="lk" id="sth" style="display:block;margin:4px auto 0">Help me work out my targets</button>
     <div style="margin-top:22px"><b>Backup</b><p class="note">A backup file holds your whole diary. Save it to your Files app or iCloud Drive, so a lost or new phone doesn't lose anything. <b style="font-weight:600;color:var(--ink)">Deleting the Every Bite icon from your Home Screen deletes your diary too, so save a backup first.</b> ${S.lastBackup ? 'Last saved ' + esc(new Date(S.lastBackup).toLocaleDateString('en-CA', { month: 'long', day: 'numeric' })) + '.' : 'Not saved yet.'}</p>
     <button class="go alt" id="bk">Save a backup file</button>
     <button class="go alt" id="ldb">Load a backup or menu file</button><input type="file" id="ld" accept=".json,application/json" hidden tabindex="-1" aria-hidden="true"><p class="note" id="bmsg" role="status"></p></div>
-    <div style="margin-top:22px"><b>What to track</b><p class="note">Food is always on. Switch the others on when you're ready. Switching one off hides it but keeps anything already logged.</p>
-    ${(() => { // A (2026-12-10): every extra is a plain on/off; the ones with a list or details get a "My ..." row under the switch, all alike
-      const sw = (id, k, name, note) => `<label class="sw"><span>${name}<small class="note" style="display:block;margin:0">${note}</small></span><input type="checkbox" id="${id}" ${trackOn(k) ? 'checked' : ''}></label>`;
-      const sub = (id, k, name, note) => `<button class="row" id="${id}" data-for="${k}" style="border-top:1px solid var(--line);padding-left:16px" ${trackOn(k) ? '' : 'hidden'}><span>${name}<small>${note}</small></span><span class="n">›</span></button>`;
-      return sw('trd', 'drinks', 'Drinks', 'Quick buttons for water, tea, coffee and more, with the time')
-        + sub('dtb', 'drinks', 'My drink buttons', esc(drinkTypes().filter(t => !t.hidden).map(t => t.name).join(', ')) || 'Nothing yet. Tap to add your drinks.')
-        + sw('trm', 'meds', 'Meds and supplements', 'A card on Today: things you take as needed, or at set times each day. A record only, with no reminders')
-        + sub('mml', 'meds', 'My meds and supplements', medTypes().length ? esc(medTypes().map(t => t.name).join(', ')) : 'Nothing yet. Tap to set up your list and times.')
-        + sw('tro', 'output', 'Output', 'A tab for each emptying: when, why, and consistency')
-        + sw('trmg', 'mg', 'Magnesium (optional)', 'A line under your bars. Often low with a high output ileostomy')
-        + sub('mgs', 'mg', 'Magnesium details', `Why it matters${S.mgAim ? `, and your aim: ${fmt(S.mgAim)} mg a day` : ', and an optional aim from your care team'}`)
-        + sw('trw', 'weight', 'Weight', 'A weekly weigh-in on the Week tab, with the trend on Patterns'); })()}</div>
     <div style="margin-top:22px"><b>Share my menu</b><p class="note">Saves your menu foods as a file to send to a friend. It holds foods only, never your diary. They load it with "Load a file" below.</p><button class="go alt" id="shm">Share my menu</button><p class="note" id="shmsg" role="status"></p></div>
     <div style="margin-top:14px"><label class="sw"><span>Show "Need a quick boost?"</span><input type="checkbox" id="sb" ${D.show.quickBoost && !S.boostOff ? 'checked' : ''}></label></div>
     ${installKind() ? `<button class="row" id="ins" style="border-top:1px solid var(--line);margin-top:6px"><span>${installKind() === 'desktop' ? 'Use it on your phone' : 'Put this on your Home Screen'}<small>${installKind() === 'desktop' ? 'Where to open it' : "Opens like an app and keeps your diary safe. Links to your phone maker's own steps."}</small></span><span class="n">›</span></button>` : ''}
@@ -3123,12 +3196,12 @@ app.addEventListener('click', e => {
   else if (act === 'tHelp') targetHelper();
   else if (act === 'newFood') newChooser(a.dataset.name || '');
   else if (act === 'mgSet') mgSheet();
-  else if (act === 'drinksOff') { S.track = S.track || {}; S.track.drinks = false; save(); render(); toast('Drinks are off. Turn them back on in Settings, under What to track.', () => { S.track.drinks = true; save(); render(); }); }
+  else if (act === 'drinksOff') { S.track = S.track || {}; S.track.drinks = false; save(); render(); toast('Drinks are off. Turn them back on in Settings, under What I track.', () => { S.track.drinks = true; save(); render(); }); }
   else if (act === 'medsOpen' || act === 'medsClose') { S.medsOpen = act === 'medsOpen'; save(); render(); }
   else if (act === 'medQuick') medQuickSheet();
   else if (act === 'medNew') medTypeSheet();
   else if (act === 'medList') medListSheet();
-  else if (act === 'outputOff') { S.track = S.track || {}; S.track.output = false; S.outputAsked = true; tab = 'today'; save(); render(); toast('Output is off. Anything logged is kept. Turn it back on in Settings, under What to track.', () => { S.track.output = true; tab = 'output'; save(); render(); }); }
+  else if (act === 'outputOff') { S.track = S.track || {}; S.track.output = false; S.outputAsked = true; tab = 'today'; save(); render(); toast('Output is off. Anything logged is kept. Turn it back on in Settings, under What I track.', () => { S.track.output = true; tab = 'output'; save(); render(); }); }
   else if (act === 'drinksOpen' || act === 'drinksClose') { S.drinksOpen = act === 'drinksOpen'; save(); render(); }
   else if (act === 'boostHide' || act === 'boostShow') { S.boostManual = { day: todayStr(), open: act === 'boostShow' }; save(); render(); }
   else if (act === 'boostEdit') boostSheet();
@@ -3149,7 +3222,7 @@ app.addEventListener('click', e => {
   else if (act === 'starter') addStarter();
   else if (act === 'pickMenu') { const f = $('#ldm'); if (f) f.click(); }
   else if (act === 'browse') browseSheet();
-  else if (act === 'starterSkip') { S.starterDone = true; save(); render(); toast('Empty menu. Search a food, then "+ Put this on my menu".'); }
+  else if (act === 'starterSkip') { S.starterDone = true; save(); render(); toast('Empty menu. Search a food, then "+ Keep on my menu".'); }
   else if (act === 'drink') drinkSheet(a.dataset.k);
   else if (act === 'drinkAgain') { const L = (S.drinks || []).slice().sort((x, y) => (x.date + x.time) < (y.date + y.time) ? 1 : -1), ld = L[0], t = ld && drinkTypes().find(x => x.id === ld.type); if (!t) return;
     const nd = { id: uid(), date: day, type: t.id, ml: ld.ml, count: ld.count || 1, time: defTime() }; if (ld.name && t.ask) nd.name = ld.name; Object.assign(nd, drinkNums(t, nd));
@@ -3161,9 +3234,10 @@ app.addEventListener('click', e => {
   else if (act === 'outOn') { S.track.output = true; S.outputAsked = true; save(); render(); toast('Output is on. It has its own tab at the bottom.'); }
   else if (act === 'outNo') { S.outputAsked = true; save(); render(); }
   else if (act === 'dayMark') { S.dayMark = S.dayMark || {}; if (a.dataset.m) S.dayMark[viewDay] = a.dataset.m; else delete S.dayMark[viewDay]; save(); render(); }
-  else if (act === 'dayTimeline') { S.dayTimeline = !S.dayTimeline; save(); render(); }
+  else if (act === 'dayView') { S.dayView = a.dataset.v; save(); render(); }
   else if (act === 'editMenu') { editMenu = !editMenu; render(); }
   else if (act === 'help') helpSheet();
+  else if (act === 'chooseTrack') { settingsSheet(); const t = document.querySelector('#layer #trk'); if (t) t.scrollIntoView({ block: 'start' }); }
   else if (act === 'installHide') { S.installHide = true; save(); render(); toast(`Hidden. To see it again, open Settings and tap ${installKind() === 'desktop' ? 'Use it on your phone' : 'Put this on your Home Screen'}.`); }
   else if (act === 'backup') settingsSheet();
   else if (act === 'exportA') exportForAnalysis($('#emsg'));
