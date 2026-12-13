@@ -239,6 +239,25 @@ body.shlock{position:fixed;left:0;right:0;overflow:hidden}
 .bsr{flex-wrap:wrap}.bsr>span{flex:1 1 140px}.bsr .seg{flex:0 1 auto;margin-left:auto}
 .ptab{width:100%;border-collapse:collapse;font-size:calc(var(--u)*14);margin-top:6px}.ptab th,.ptab td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}.ptab th{color:var(--mut);font-weight:600}
 .pcnt{margin:0;padding-left:18px}.pcnt li{margin:4px 0}
+/* A3, B1 (2026-12-13): Patterns in colour. Meaning colours: thicker (warm), thinner (blue), target reached (green). Section tints are soft; words carry the meaning */
+:root{--thk-l:#9a4a1c;--thn-l:#1d64a8;--ok-l:#2b7a3a;--rose-l:#a8456b;--thk-d:#f2a36b;--thn-d:#86bff2;--ok-d:#80d68f;--rose-d:#f29abb;--thk:var(--thk-l);--thn:var(--thn-l);--ok:var(--ok-l);--rose:var(--rose-l)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--thk:var(--thk-d);--thn:var(--thn-d);--ok:var(--ok-d);--rose:var(--rose-d)}}
+:root[data-theme=dark]{--thk:var(--thk-d);--thn:var(--thn-d);--ok:var(--ok-d);--rose:var(--rose-d)}
+.pat:not(.pcol){--thk:var(--ink);--thn:var(--mut);--ok:var(--ink);--rose:var(--mut)}.pat:not(.pcol) .pz{--h:var(--mut)!important}
+.pz{margin-bottom:6px}
+.pz .mh .pic{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;margin-right:8px;vertical-align:middle;color:var(--h);background:color-mix(in srgb,var(--h) 16%,transparent)}
+.pcol .pz .card,.pcol .pz .ls{background:color-mix(in srgb,var(--h) 7%,var(--surf));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--h) 14%,transparent)}
+.pcnt.pv{list-style:none;padding:0}.pcnt.pv li{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin:0;padding:9px 0;border-top:1px solid var(--line)}.pcnt.pv li:first-child{border-top:0;padding-top:2px}
+.pvz{display:block;flex:none;overflow:visible}
+.pvrow{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
+.pscale{margin-top:6px;max-width:100%}
+.pti{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,currentColor 14%,transparent)}
+.pdir{display:flex;gap:8px;align-items:flex-start}
+.pdir-i{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;vertical-align:-6px;margin-right:6px}.pdir .pdir-i{margin:0}
+.pdir-i.thk{color:var(--thk);background:color-mix(in srgb,var(--thk) 16%,transparent)}.pdir-i.thn{color:var(--thn);background:color-mix(in srgb,var(--thn) 16%,transparent)}.pdir-i.same{color:var(--mut);background:color-mix(in srgb,var(--mut) 16%,transparent)}
+.pkind{font-weight:700;font-size:calc(var(--u)*13.5)}.pkind.thk{color:var(--thk)}.pkind.thn{color:var(--thn)}
+.pfood.thk,.pfood.thn{border-left:3px solid var(--thk);padding-left:10px;border-top:0;margin-top:6px;border-radius:2px}.pfood.thn{border-left-color:var(--thn)}
+.pat .row.thk,.pat .row.thn{align-items:center}
 .pfood{border-top:1px solid var(--line);padding:8px 0}.pfood:first-of-type{border-top:0}.pfood summary{cursor:pointer;list-style:none}.pfood summary::-webkit-details-marker{display:none}.pfood summary span:last-child{font-size:calc(var(--u)*14);color:var(--mut)}.pfood ul{margin:6px 0 0;padding-left:18px;font-size:calc(var(--u)*14)}
 /* wide screens (iPad, computer): a wider column and text about 15% larger (four-eyes review, 2026-12-09) */
 @media (min-width:700px){:root{--k:1.15}.app{max-width:680px}.sh{max-width:720px}}

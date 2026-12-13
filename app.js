@@ -3,8 +3,8 @@
 /* ---------- design defaults (the ?dev panel's "Copy settings" output goes here) ---------- */
 const DESIGN = {
   size: { text: 16, tileHeight: 52, spacing: 8, corners: 18, barThickness: 10 },
-  colours: { calLight: '#0b7a85', proLight: '#3d3fb8', bonusLight: '#946f00', calDark: '#45c6d1', proDark: '#a9abff', bonusDark: '#f2d14b' },
-  show: { quickBoost: true, todaySoFar: true, moreNumbers: true, undoMessage: true, backupReminder: true }
+  colours: { calLight: '#0b7a85', proLight: '#3d3fb8', bonusLight: '#946f00', calDark: '#45c6d1', proDark: '#a9abff', bonusDark: '#f2d14b', thickerLight: '#9a4a1c', thinnerLight: '#1d64a8', reachedLight: '#2b7a3a', thickerDark: '#f2a36b', thinnerDark: '#86bff2', reachedDark: '#80d68f' },
+  show: { quickBoost: true, todaySoFar: true, moreNumbers: true, undoMessage: true, backupReminder: true, patternColour: true, patternPictures: true }
 };
 const QUICK_NOTES = ['Liked it', 'Thickened output', 'Loosened output'];
 const GROUPS = ['Build a meal', 'Meals', 'Takeout', 'Sides and staples', 'Breads and baking', 'Snacks', 'Cheese and dairy', 'Protein', 'Fruit and vegetables', 'Add-ons', 'Other'];
@@ -66,6 +66,7 @@ function applyDesign() {
   r.setProperty('--r', z.corners + 'px'); r.setProperty('--barh', z.barThickness + 'px');
   r.setProperty('--cal-l', c.calLight); r.setProperty('--pro-l', c.proLight); r.setProperty('--bon-l', c.bonusLight);
   r.setProperty('--cal-d', c.calDark); r.setProperty('--pro-d', c.proDark); r.setProperty('--bon-d', c.bonusDark);
+  [['thk', 'thicker'], ['thn', 'thinner'], ['ok', 'reached']].forEach(([v, k]) => { if (c[k + 'Light']) r.setProperty(`--${v}-l`, c[k + 'Light']); if (c[k + 'Dark']) r.setProperty(`--${v}-d`, c[k + 'Dark']); });
 }
 applyDesign();
 
@@ -314,6 +315,45 @@ function patDays(n) {
     const os = (S.outputs || []).filter(o => o.date === d && o.score), L = entriesOn(d), t = dayTotals(d), ml = drinksOn(d).reduce((s, x) => s + (x.ml || 0), 0);
     const om = outMl(d); out.push({ d, n: os.length, avg: os.length ? os.reduce((s, o) => s + o.score, 0) / os.length : null, food: L.length, cal: t.cal, pro: t.pro, tg: targetFor(d), ml, oml: om.n ? om.ml : 0, omlAll: om.n && om.n === om.all }); }
   return out; }
+/* ---------- A3, B1 (A, 2026-12-13): Patterns gets colour and a small picture beside each line. The words stay and carry the meaning;
+   pictures are hidden from screen readers. Each section has a soft tint and an icon; inside, one colour means thicker (--thk),
+   one thinner (--thn), one target reached (--ok). Both can be switched off in the design panel (?dev). ---------- */
+const PIC = () => D.show.patternPictures !== false;
+const SEC_IC = { wk: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4"/>', tip: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  out: '<path d="M3 17l5-6 4 4 4-7 5 5"/>', mat: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>', days: '<circle cx="8.5" cy="8.5" r="3"/><path d="M8.5 2.5v1.2M2.5 8.5h1.2M4.3 4.3l.9.9M12.7 4.3l-.9.9"/><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.4 1.6A2.8 2.8 0 0 0 8 20z"/>' };
+const secHead = (k, title, small) => `<div class="mh"><span role="heading" aria-level="2"><i class="pic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${SEC_IC[k]}</svg></i>${title}</span>${small ? `<small>${small}</small>` : ''}</div>`;
+const secOpen = (k, hue) => `<div class="pz pz-${k}" style="--h:var(${hue})">`;
+const svgA = (w, h, body, cls) => `<svg class="pvz${cls ? ' ' + cls : ''}" aria-hidden="true" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+// one dot per day, oldest first, 7 to a row: filled when it counts. Past a month, a bar instead.
+function picDots(flags, col) {
+  if (!PIC() || !flags.length) return ''; const n = flags.length;
+  if (n > 35) return picBar(flags.filter(Boolean).length / n, col);
+  const st = 11, r = 4, rows = Math.ceil(n / 7), W = Math.min(n, 7) * st, H = rows * st;
+  return svgA(W, H, flags.map((f, i) => { const cx = (i % 7) * st + st / 2, cy = Math.floor(i / 7) * st + st / 2;
+    return f ? `<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:var(${col})"/>` : `<circle cx="${cx}" cy="${cy}" r="${r - .75}" fill="none" stroke-width="1.5" style="stroke:var(--mut);opacity:.45"/>`; }).join('')); }
+function picBar(frac, col, w = 84) { if (!PIC()) return ''; const f = Math.max(0, Math.min(1, frac));
+  return svgA(w, 10, `<rect x="0" y="1" width="${w}" height="8" rx="4" style="fill:var(--line)"/><rect x="0" y="1" width="${Math.max(f ? 8 : 0, w * f).toFixed(1)}" height="8" rx="4" style="fill:var(${col})"/>`); }
+function picRing(frac, col) { if (!PIC()) return ''; const f = Math.max(0, Math.min(1, frac)), R = 13, C = 2 * Math.PI * R;
+  return svgA(34, 34, `<circle cx="17" cy="17" r="${R}" fill="none" stroke-width="5" style="stroke:var(--line)"/><circle cx="17" cy="17" r="${R}" fill="none" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 17 17)" style="stroke:var(${col})"/>`); }
+// small columns, one per day, for amounts (drinks, measured output)
+function picCols(vals, col) { if (!PIC() || vals.length < 2) return ''; const W = 84, H = 24, mx = Math.max(...vals) || 1, w = W / vals.length;
+  return svgA(W, H, vals.map((v, i) => `<rect x="${(i * w + w * .15).toFixed(1)}" y="${(H - Math.max(2, H * v / mx)).toFixed(1)}" width="${(w * .7).toFixed(1)}" height="${Math.max(2, H * v / mx).toFixed(1)}" rx="${Math.min(2, w * .3).toFixed(1)}" style="fill:var(${col})"/>`).join('')); }
+function picLine(vals, col) { if (!PIC() || vals.length < 2) return ''; const W = 84, H = 24, lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
+  const pt = (v, i) => [(3 + (W - 6) * i / (vals.length - 1)).toFixed(1), (H - 4 - (H - 8) * (v - lo) / sp).toFixed(1)];
+  return svgA(W, H, `<path d="${vals.map((v, i) => (i ? 'L' : 'M') + pt(v, i).join(',')).join('')}" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(${col})"/>${(() => { const [x, y] = pt(vals[vals.length - 1], vals.length - 1); return `<circle cx="${x}" cy="${y}" r="3" style="fill:var(${col})"/>`; })()}`); }
+// where an average sits on the 1 (watery) to 10 (formed) scale, with a tick for your overall average
+function picScale(v, ref, col) { if (!PIC() || v == null) return ''; const W = 150, x = s => 5 + (W - 10) * (Math.max(1, Math.min(10, s)) - 1) / 9;
+  return svgA(W, 14, `<rect x="0" y="4.5" width="${W}" height="5" rx="2.5" style="fill:var(--line)"/>${ref != null ? `<rect x="${(x(ref) - 1).toFixed(1)}" y="1" width="2" height="12" rx="1" style="fill:var(--mut)"/>` : ''}<circle cx="${x(v).toFixed(1)}" cy="7" r="5" stroke-width="2" style="fill:var(${col});stroke:var(--surf)"/>`, 'pscale'); }
+// two amounts side by side (this one, the other one), each labelled
+function picPair(a, b, la, lb, col) { if (!PIC()) return ''; const mx = Math.max(a, b) || 1, W = 84;
+  const bar = (v, y, c, l) => `<rect x="0" y="${y}" width="${Math.max(4, W * v / mx).toFixed(1)}" height="7" rx="3.5" style="fill:var(${c})"/><text x="0" y="${y - 2}" font-size="8.5" style="fill:var(--mut)">${l}</text>`;
+  return svgA(W, 34, bar(a, 10, col, la) + bar(b, 27, '--mut', lb)); }
+function picIcon(path, col) { if (!PIC()) return ''; return `<i class="pti" aria-hidden="true" style="color:var(${col})"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg></i>`; }
+const IC_STAR = '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>';
+// colour for a consistency: thinner side blue, thicker side warm, middle in between
+const consCol = v => `color-mix(in srgb,var(--thk) ${Math.round(Math.max(0, Math.min(1, (v - 1) / 9)) * 100)}%,var(--thn))`;
+const dirIcon = k => !PIC() ? '' : `<i class="pdir-i ${k}" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${k === 'same' ? '<path d="M5 12h14"/>' : k === 'thk' ? '<path d="M12 19V5M6 11l6-6 6 6"/>' : '<path d="M12 5v14M6 13l6 6 6-6"/>'}</svg></i>`;
+const kindHead = (k, words, first) => `<p class="pkind ${k}" style="margin:${first ? 0 : 12}px 0 4px">${dirIcon(k)}${words}</p>`;
 function patChart(days) {
   const pts = days.filter(x => x.avg != null); if (pts.length < 2) return '';
   const W = 340, H = 150, l = 30, r = 8, tp = 10, bt = 22, x = i => l + (W - l - r) * (days.length === 1 ? 0.5 : i / (days.length - 1)), y = v => tp + (H - tp - bt) * (1 - (v - 1) / 9);
@@ -322,9 +362,9 @@ function patChart(days) {
   const line = roll.map(([d, v], i) => `${i ? 'L' : 'M'}${x(idx.get(d)).toFixed(1)},${y(v).toFixed(1)}`).join('');
   const grid = [[2, 'Watery'], [4, 'Loose'], [7, 'Thick'], [9, 'Formed']].map(([v, w]) => `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${l - 4}" y="${y(v) + 3.5}" text-anchor="end" font-size="10" fill="var(--mut)">${w}</text>`).join('');
   const lab = [days[0], days[days.length - 1]].map((dd, k) => `<text x="${k ? W - r : l}" y="${H - 6}" text-anchor="${k ? 'end' : 'start'}" font-size="10" fill="var(--mut)">${esc(shortDate(dd.d))}</text>`).join('');
-  const dots = pts.map(p => `<circle cx="${x(idx.get(p.d)).toFixed(1)}" cy="${y(p.avg).toFixed(1)}" r="4" fill="var(--pro)" stroke="var(--surf)" stroke-width="2"><title>${esc(shortDate(p.d))}: ${esc(consOf(Math.round(p.avg)))}, average ${fmt1(p.avg)}, ${p.n} ${p.n === 1 ? 'emptying' : 'emptyings'}</title></circle>`).join('');
+  const dots = pts.map(p => `<circle cx="${x(idx.get(p.d)).toFixed(1)}" cy="${y(p.avg).toFixed(1)}" r="4.5" stroke="var(--surf)" stroke-width="2" style="fill:${consCol(p.avg)}"><title>${esc(shortDate(p.d))}: ${esc(consOf(Math.round(p.avg)))}, average ${fmt1(p.avg)}, ${p.n} ${p.n === 1 ? 'emptying' : 'emptyings'}</title></circle>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Consistency each day, with a 7-day average line" style="display:block;overflow:visible;margin:6px 0 2px">${grid}${lab}<path d="${line}" fill="none" stroke="var(--pro)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
-    <p class="note" style="margin:0">Dots: each day's average. Line: the 7-day average. Higher is thicker.</p>`; }
+    <p class="note" style="margin:0">Dots: each day's average, bluer when thinner and warmer when thicker. Line: the 7-day average. Higher is thicker.</p>`; }
 // part 2: foods and drinks worth a look, and things to ask about. Hospital lists are quoted, never turned into instructions.
 const UCLH = 'https://www.uclh.nhs.uk/patients-and-visitors/patient-information-pages/dietary-advice-patients-ileostomy';
 const ACS_SAFE = 'https://www.canada.ca/en/health-canada/services/food-nutrition/food-safety/safe-food-handling-tips/food-safety-resources/weakened-immune-system.html'; // Health Canada (was the American Cancer Society until 2026-12-09)
@@ -344,7 +384,7 @@ const atMs = (d, t) => new Date(`${d}T${t || '12:00'}`).getTime();
 // Window: 2 to 8 hours after food or a drink, 2 to 12 hours after a med. Daily meds that count on their own are included at their set time.
 function patMatter(days) {
   const keep = new Set(days.map(x => x.d)), outs = (S.outputs || []).filter(o => keep.has(o.date) && o.score), H = 3600e3;
-  let h = `<div class="mh"><span role="heading" aria-level="2">What might matter</span><small>output in the hours after</small></div>`;
+  let h = secHead('mat', 'What might matter', 'output in the hours after');
   if (outs.length < 8) return { h: h + `<div class="ls"><p class="empty">Shows once you have more output logged next to your food, drinks and meds. Keep going as you are.</p></div>`, rows: [], near: null };
   const overall = outs.reduce((s, o) => s + o.score, 0) / outs.length, om = outs.map(o => [atMs(o.date, o.time), o]);
   const per = new Map();
@@ -364,20 +404,20 @@ function patMatter(days) {
   const thick = rows.filter(x => x.avg > overall).sort((p, q) => q.avg - p.avg).slice(0, 4), thin = rows.filter(x => x.avg < overall).sort((p, q) => p.avg - q.avg).slice(0, 4);
   const tag = k => k === 'med' ? '<small class="dtag dtm">Med</small>' : k === 'drink' ? '<small class="dtag">Drink</small>' : '';
   const unit = x => x.kind === 'med' ? `${x.n} ${x.n === 1 ? 'time' : 'times'}` : `${x.n} days`;
-  const row = x => `<details class="pfood"><summary><b>${esc(x.name)}</b> ${tag(x.kind)} <span class="note">(${unit(x)}, ${x.n >= 7 ? 'steadier hint' : 'early hint'})</span><br><span>Output ${x.win === 12 ? '2 to 12' : '2 to 8'} hours after averaged ${fmt1(x.avg)} (${esc(consOf(Math.round(x.avg)).toLowerCase())}). Your overall average: ${fmt1(overall)}.</span></summary>
+  const row = x => `<details class="pfood ${x.avg > overall ? 'thk' : 'thn'}"><summary><b>${esc(x.name)}</b> ${tag(x.kind)} <span class="note">(${unit(x)}, ${x.n >= 7 ? 'steadier hint' : 'early hint'})</span><br><span>Output ${x.win === 12 ? '2 to 12' : '2 to 8'} hours after averaged ${fmt1(x.avg)} (${esc(consOf(Math.round(x.avg)).toLowerCase())}). Your overall average: ${fmt1(overall)}.</span>${picScale(x.avg, overall, x.avg > overall ? '--thk' : '--thn')}</summary>
     <ul>${[...x.byDay.entries()].sort((p, q) => p[0] < q[0] ? 1 : -1).map(([d, m]) => { const v = [...m.values()]; return `<li><button class="lk" data-a="patDay" data-d="${d}" style="min-height:36px;padding:0">${esc(shortDate(d))}</button>: ${v.length} after, averaging ${fmt1(v.reduce((s, o) => s + o.score, 0) / v.length)}</li>`; }).join('')}</ul></details>`;
-  h += `<section class="card">${thick.length ? `<p class="note" style="margin:0 0 4px">Thicker after</p>${thick.map(row).join('')}` : ''}${thin.length ? `<p class="note" style="margin:${thick.length ? 12 : 0}px 0 4px">Thinner after</p>${thin.map(row).join('')}` : ''}
+  h += `<section class="card">${thick.length ? `${kindHead('thk', 'Thicker after', true)}${thick.map(row).join('')}` : ''}${thin.length ? `${kindHead('thn', 'Thinner after', !thick.length)}${thin.map(row).join('')}` : ''}
     ${!thick.length && !thin.length ? '<p style="margin:0">Nothing stands out yet.</p>' : ''}`;
   // every med, even when it doesn't stand out, so nothing you take goes missing from this page
   const quiet = meds.filter(x => !rows.includes(x));
-  if (quiet.length) h += `<p class="note" style="margin:12px 0 4px">${rows.some(x => x.kind === 'med') ? 'Other meds and supplements' : 'Meds and supplements'}</p>${quiet.map(x => `<p style="margin:4px 0 0"><b>${esc(x.name)}</b> <span class="note">(${unit(x)})</span><br><span>${x.avg == null ? 'No output logged in the 12 hours after yet.' : `Output 2 to 12 hours after averaged ${fmt1(x.avg)}, close to your overall ${fmt1(overall)}.`}</span></p>`).join('')}`;
+  if (quiet.length) h += `<p class="note" style="margin:12px 0 4px">${rows.some(x => x.kind === 'med') ? 'Other meds and supplements' : 'Meds and supplements'}</p>${quiet.map(x => `<p style="margin:4px 0 0"><b>${esc(x.name)}</b> <span class="note">(${unit(x)})</span><br><span>${x.avg == null ? 'No output logged in the 12 hours after yet.' : `Output 2 to 12 hours after averaged ${fmt1(x.avg)}, close to your overall ${fmt1(overall)}.`}</span>${picScale(x.avg, overall, '--mut')}</p>`).join('')}`;
   h += schedCompare(days);
   // drinks near meals (30 minutes, from the Southlake leaflet)
   let near = null; const meals = S.log.filter(e => keep.has(e.date));
   if ((S.drinks || []).length) { const dayAvg = new Map(); days.filter(x => x.n && x.d !== todayStr()).forEach(x => dayAvg.set(x.d, x.avg));
     const nearDays = new Set((S.drinks || []).filter(x => keep.has(x.date) && meals.some(e => e.date === x.date && Math.abs(atMs(e.date, e.time) - atMs(x.date, x.time)) <= 30 * 60e3)).map(x => x.date));
     const A = [...dayAvg].filter(([d]) => nearDays.has(d)).map(x => x[1]), B = [...dayAvg].filter(([d]) => !nearDays.has(d)).map(x => x[1]);
-    if (A.length >= 3 && B.length >= 3) { near = { a: A.reduce((s, v) => s + v, 0) / A.length, b: B.reduce((s, v) => s + v, 0) / B.length }; h += `<p style="margin:12px 0 0">Days with a drink within 30 minutes of a meal: output averaged ${fmt1(near.a)}. Other days: ${fmt1(near.b)}.</p>`; } }
+    if (A.length >= 3 && B.length >= 3) { near = { a: A.reduce((s, v) => s + v, 0) / A.length, b: B.reduce((s, v) => s + v, 0) / B.length }; h += `<div class="pvrow" style="margin-top:12px"><p style="margin:0">Days with a drink within 30 minutes of a meal: output averaged ${fmt1(near.a)}. Other days: ${fmt1(near.b)}.</p>${picPair(near.a, near.b, 'Drink near a meal', 'Other days', near.a < near.b ? '--thn' : '--thk')}</div>`; } }
   h += `<p class="note" style="margin:12px 0 0">Things to look into, not proof. A food, drink or med shows here once you've had it on 4 or more days and the output after it differs from your average by 1.5 points or more. Foods eaten together, amounts, timing and how you're feeling all play a part.</p></section>`;
   return { h, rows, near };
 }
@@ -387,23 +427,23 @@ function patTips(rows, ranked, near, days) {
     const worst = ranked.slice(-3).map(x => new Set(entriesOn(x.d).flatMap(e => allParts(e).map(p => { const f = p.foodId ? food(p.foodId) : null; return (f ? f.name : p.name) || ''; }))));
     // only foods that set the best days apart: on all of them, and not on most of the hardest days
     const common = [...names[0]].filter(n => names.every(s => s.has(n)) && worst.filter(s => s.has(n)).length < 2).map(n => [n, listHit(THICKEN, n)]).filter(x => x[1]);
-    if (common.length) { const lab = [...new Set(common.map(x => x[1]))].slice(0, 2); const ts = tipSrc('thick', lab); tips.push({ k: 'best-' + lab.join(), t: `Hmm, interesting: your ${best.length} best days all had ${lab.join(' and ')}.`, s: `${ts[1]} lists ${lab.length > 1 ? 'both' : 'it'} among foods that may thicken output.`, src: ts[0], sn: ts[2] }); } }
+    if (common.length) { const lab = [...new Set(common.map(x => x[1]))].slice(0, 2); const ts = tipSrc('thick', lab); tips.push({ v: picRing(1, '--thk'), k: 'best-' + lab.join(), t: `Hmm, interesting: your ${best.length} best days all had ${lab.join(' and ')}.`, s: `${ts[1]} lists ${lab.length > 1 ? 'both' : 'it'} among foods that may thicken output.`, src: ts[0], sn: ts[2] }); } }
   const thinRow = rows.filter(x => listHit(LOOSEN, x.name)).sort((p, q) => p.avg - q.avg)[0];
-  if (thinRow && thinRow.avg < (S.outputs || []).reduce((s, o) => s + o.score, 0) / Math.max(1, (S.outputs || []).length)) { const l = listHit(LOOSEN, thinRow.name); const ts = tipSrc('loose', [l]); tips.push({ k: 'loose-' + thinRow.key, t: `Hmm: output after ${thinRow.name.toLowerCase()} tends to be thinner for you (averaging ${fmt1(thinRow.avg)}).`, s: `${ts[1]} lists ${l} among things that may ${ts[0] === UCLH ? 'loosen' : 'increase'} output.`, src: ts[0], sn: ts[2] }); }
-  if (near && near.b - near.a >= 1) tips.push({ k: 'drinks-near', t: `Interesting: on days you had a drink within 30 minutes of a meal, output averaged ${fmt1(near.a)}, compared with ${fmt1(near.b)} on other days.`, s: 'A Southlake leaflet suggests waiting 30 minutes before and after meals to drink.', src: SOUTHLAKE, sn: 'Southlake Regional Health Centre, managing a high output ostomy' });
+  if (thinRow && thinRow.avg < (S.outputs || []).reduce((s, o) => s + o.score, 0) / Math.max(1, (S.outputs || []).length)) { const l = listHit(LOOSEN, thinRow.name); const ts = tipSrc('loose', [l]); tips.push({ v: dirIcon('thn'), k: 'loose-' + thinRow.key, t: `Hmm: output after ${thinRow.name.toLowerCase()} tends to be thinner for you (averaging ${fmt1(thinRow.avg)}).`, s: `${ts[1]} lists ${l} among things that may ${ts[0] === UCLH ? 'loosen' : 'increase'} output.`, src: ts[0], sn: ts[2] }); }
+  if (near && near.b - near.a >= 1) tips.push({ v: picPair(near.a, near.b, 'Drink near a meal', 'Other days', '--thn'), k: 'drinks-near', t: `Interesting: on days you had a drink within 30 minutes of a meal, output averaged ${fmt1(near.a)}, compared with ${fmt1(near.b)} on other days.`, s: 'A Southlake leaflet suggests waiting 30 minutes before and after meals to drink.', src: SOUTHLAKE, sn: 'Southlake Regional Health Centre, managing a high output ostomy' });
   // measured output (only days where every emptying had an amount): this week against last, and next to drinks
   if (trackOn('output')) { const M = days.filter(x => x.omlAll && x.d !== todayStr()), avgOf = L => L.reduce((a, x) => a + x.oml, 0) / L.length;
     const wA = M.filter(x => x.d >= addDays(todayStr(), -7)), wB = M.filter(x => x.d < addDays(todayStr(), -7) && x.d >= addDays(todayStr(), -14));
     if (wA.length >= 3 && wB.length >= 3 && Math.abs(avgOf(wA) - avgOf(wB)) >= 250) { const up = avgOf(wA) > avgOf(wB);
-      tips.push({ k: 'oml-wk-' + (up ? 'up' : 'down') + '-' + wA[0].d, t: `Hmm: your measured output is ${up ? 'up' : 'down'} this week, about ${mlText(avgOf(wA))} a day, ${up ? 'from' : 'down from'} ${mlText(avgOf(wB))} the week before.`, s: `From ${wA.length + wB.length} days where you measured every emptying.` }); }
+      tips.push({ v: picPair(avgOf(wA), avgOf(wB), 'This week', 'Week before', '--pro'), k: 'oml-wk-' + (up ? 'up' : 'down') + '-' + wA[0].d, t: `Hmm: your measured output is ${up ? 'up' : 'down'} this week, about ${mlText(avgOf(wA))} a day, ${up ? 'from' : 'down from'} ${mlText(avgOf(wB))} the week before.`, s: `From ${wA.length + wB.length} days where you measured every emptying.` }); }
     const MD = M.filter(x => x.ml);
-    if (MD.length >= 3) tips.push({ k: 'oml-dk-' + MD.length, t: `On the ${MD.length} days you measured every emptying, output was about ${mlText(avgOf(MD))} a day and your drinks were about ${mlText(MD.reduce((a, x) => a + x.ml, 0) / MD.length)}.`, s: 'Drinks count what you logged under Drinks. Food has water in it too, so this is a rough side-by-side.' }); }
+    if (MD.length >= 3) tips.push({ v: picPair(avgOf(MD), MD.reduce((a, x) => a + x.ml, 0) / MD.length, 'Output', 'Drinks', '--pro'), k: 'oml-dk-' + MD.length, t: `On the ${MD.length} days you measured every emptying, output was about ${mlText(avgOf(MD))} a day and your drinks were about ${mlText(MD.reduce((a, x) => a + x.ml, 0) / MD.length)}.`, s: 'Drinks count what you logged under Drinks. Food has water in it too, so this is a rough side-by-side.' }); }
   tips.push(...foodTips(days));
   const show = tips.filter(x => !hid[x.k]).slice(0, 4);
-  let h = `<div class="mh" style="margin-top:2px"><span role="heading" aria-level="2">Worth noticing</span><small>little things from your own diary</small></div>`;
-  h += show.length ? show.map(x => `<section class="card ptip"><p style="margin:0;font-weight:600">${esc(x.t)}</p>${x.s ? `<p class="note" style="margin:4px 0 0">${esc(x.s)}</p>` : ''}<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">${x.src ? `<a class="lk" href="${x.src}" target="_blank" rel="noopener" style="padding:8px 0;min-height:auto">Source: ${esc(x.sn)}</a>` : ''}<button class="lk" data-a="hideTip" data-k="${esc(x.k)}" style="color:var(--mut);padding:8px 0;min-height:auto">Hide this note</button></div></section>`).join('')
+  let h = secOpen('tip', '--bon') + secHead('tip', 'Worth noticing', 'little things from your own diary');
+  h += show.length ? show.map(x => `<section class="card ptip"><div class="pvrow"><div><p style="margin:0;font-weight:600">${esc(x.t)}</p>${x.s ? `<p class="note" style="margin:4px 0 0">${esc(x.s)}</p>` : ''}</div>${x.v || ''}</div><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">${x.src ? `<a class="lk" href="${x.src}" target="_blank" rel="noopener" style="padding:8px 0;min-height:auto">Source: ${esc(x.sn)}</a>` : ''}<button class="lk" data-a="hideTip" data-k="${esc(x.k)}" style="color:var(--mut);padding:8px 0;min-height:auto">Hide this note</button></div></section>`).join('')
     : `<div class="ls"><p class="empty">Nothing stands out yet. Notes show up here as your diary grows, usually after a week or so.</p></div>`;
-  return h + `<p class="note" style="margin:8px 2px 14px">Casual notes, not proof. They count what you logged, so they're only as complete as your diary.</p>`;
+  return h + `<p class="note" style="margin:8px 2px 14px">Casual notes, not proof. They count what you logged, so they're only as complete as your diary.</p></div>`;
 }
 // notes from food and drinks alone, so this page helps even without Output
 function foodTips(days) {
@@ -412,16 +452,16 @@ function foodTips(days) {
   const split = (k, word) => { const hit = past.filter(x => reached(x[k], x.tg[k])), miss = past.filter(x => x[k] < x.tg[k]); if (hit.length < 3 || miss.length < 3) return null;
     const H = hit.map(x => namesOn(x.d)), M = miss.map(x => namesOn(x.d)), all = new Set(H.flatMap(x => [...x]));
     const best = [...all].map(n => [n, H.filter(x => x.has(n)).length, M.filter(x => x.has(n)).length]).filter(([, a, b]) => a / H.length >= 0.6 && b / M.length <= 0.34).sort((p, q) => (q[1] / H.length - q[2] / M.length) - (p[1] / H.length - p[2] / M.length))[0];
-    return best ? { k: `${k}-${best[0]}`, t: `Hmm, interesting: on ${best[1]} of the ${H.length} days you reached your ${word} target, you had ${best[0]}. It was on ${best[2]} of the ${M.length} other days.`, s: '' } : null; };
+    return best ? { v: picRing(best[1] / H.length, '--ok'), k: `${k}-${best[0]}`, t: `Hmm, interesting: on ${best[1]} of the ${H.length} days you reached your ${word} target, you had ${best[0]}. It was on ${best[2]} of the ${M.length} other days.`, s: '' } : null; };
   const a = split('pro', 'protein'); if (a) tips.push(a);
   const b = split('cal', 'calorie'); if (b && (!a || b.k.slice(4) !== a.k.slice(4))) tips.push(b);
   // the food doing the most for protein
   const per = new Map(); days.filter(x => x.food).forEach(x => entriesOn(x.d).forEach(e => { const f = e.foodId ? food(e.foodId) : null, n = (f ? f.name : e.name) || ''; const r = per.get(n) || { g: 0, days: new Set() }; r.g += sumOf(e, 'pro'); r.days.add(x.d); per.set(n, r); }));
   const top = [...per].filter(([, r]) => r.days.size >= 3).sort((p, q) => q[1].g - p[1].g)[0];
-  if (top) tips.push({ k: 'top-pro-' + top[0], t: `Your protein hero lately: ${top[0]}, with about ${fmt(top[1].g)} g over ${top[1].days.size} days.`, s: '' });
+  if (top) tips.push({ v: picIcon(IC_STAR, '--pro'), k: 'top-pro-' + top[0], t: `Your protein hero lately: ${top[0]}, with about ${fmt(top[1].g)} g over ${top[1].days.size} days.`, s: '' });
   // when the calories come in
   const late = days.filter(x => x.food >= 3 && x.cal > 0 && x.d !== todayStr()).map(x => entriesOn(x.d).filter(e => e.time >= '18:00').reduce((s, e) => s + sumOf(e, 'cal'), 0) / x.cal);
-  if (late.length >= 5) { const avg = late.reduce((s, v) => s + v, 0) / late.length; if (avg >= 0.5) tips.push({ k: 'late', t: `About ${fmt(avg * 100)}% of your calories tend to come after 6 pm.`, s: '' }); else if (avg <= 0.2) tips.push({ k: 'early', t: `Most of your calories come before 6 pm. Evenings are on the light side.`, s: '' }); }
+  if (late.length >= 5) { const avg = late.reduce((s, v) => s + v, 0) / late.length; if (avg >= 0.5) tips.push({ v: picRing(avg, '--bon'), k: 'late', t: `About ${fmt(avg * 100)}% of your calories tend to come after 6 pm.`, s: '' }); else if (avg <= 0.2) tips.push({ v: picRing(1 - avg, '--bon'), k: 'early', t: `Most of your calories come before 6 pm. Evenings are on the light side.`, s: '' }); }
   return tips;
 }
 function renderPatterns() {
@@ -444,33 +484,36 @@ function renderPatterns() {
   h += `<button class="go alt" data-a="summary" style="margin:0 0 14px">My last 2 weeks: a summary to show or share</button>`;
   const fd = days.filter(x => x.food && x.d !== todayStr()), wt = fd.filter(x => x.tg), dk = days.filter(x => x.ml && x.d !== todayStr());
   const omd = days.filter(x => x.omlAll && x.d !== todayStr()), omp = days.filter(x => x.oml && !x.omlAll && x.d !== todayStr()).length;
-  const cnt = [wt.length ? `Protein target reached on ${wt.filter(x => reached(x.pro, x.tg.pro)).length} of ${wt.length} days.` : '', wt.length ? `Calorie target reached on ${wt.filter(x => reached(x.cal, x.tg.cal)).length} of ${wt.length} days.` : '',
-    dk.length ? `Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.` : '',
-    outOn && days.some(x => x.d !== todayStr()) ? `Output logged on ${od0.length} of ${days.filter(x => x.d !== todayStr()).length} days.` : '',
-    outOn && omd.length ? `Measured output: about ${mlText(omd.reduce((s, x) => s + x.oml, 0) / omd.length)} a day, on ${omd.length} fully measured ${omd.length === 1 ? 'day' : 'days'}.` : ''].filter(Boolean);
+  const past = days.filter(x => x.d !== todayStr());
+  const cnt = [wt.length ? [`Protein target reached on ${wt.filter(x => reached(x.pro, x.tg.pro)).length} of ${wt.length} days.`, picDots(wt.map(x => reached(x.pro, x.tg.pro)), '--ok')] : '', wt.length ? [`Calorie target reached on ${wt.filter(x => reached(x.cal, x.tg.cal)).length} of ${wt.length} days.`, picDots(wt.map(x => reached(x.cal, x.tg.cal)), '--ok')] : '',
+    dk.length ? [`Drinks: about ${mlText(dk.reduce((s, x) => s + x.ml, 0) / dk.length)} a day, on days you logged them.`, picCols(dk.map(x => x.ml), '--cal')] : '',
+    outOn && past.length ? [`Output logged on ${od0.length} of ${past.length} days.`, picDots(past.map(x => !!x.n), '--ink')] : '',
+    outOn && omd.length ? [`Measured output: about ${mlText(omd.reduce((s, x) => s + x.oml, 0) / omd.length)} a day, on ${omd.length} fully measured ${omd.length === 1 ? 'day' : 'days'}.`, picCols(omd.map(x => x.oml), '--mut')] : ''].filter(Boolean);
   if (trackOn('weight')) { const tr = weightTrend(Math.max(span, 28)), last = weightsSorted().pop();
-    cnt.push(last ? `Weight: ${wShow(last.kg)} on ${shortDate(last.date)}. ${tr ? trendWords(tr) : 'A trend shows after 2 weigh-ins a week or more apart.'}` : 'Weight: no weigh-ins yet. Log one from the Week tab.'); }
-  h += `<div class="mh" role="heading" aria-level="2">How the ${span === 90 ? '3 months' : span / 7 + ' weeks'} went</div><section class="card"><ul class="pcnt">${cnt.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.${trackOn('weight') ? ' Weight is a straight line through your weigh-ins from at least the last 4 weeks, so one heavy or light morning doesn\'t swing it.' : ''}</p></section>`;
+    const wv = weightsSorted().filter(w => w.date >= addDays(todayStr(), -Math.max(span, 28))).map(w => w.kg);
+    cnt.push(last ? [`Weight: ${wShow(last.kg)} on ${shortDate(last.date)}. ${tr ? trendWords(tr) : 'A trend shows after 2 weigh-ins a week or more apart.'}`, picLine(wv, '--pro')] : ['Weight: no weigh-ins yet. Log one from the Week tab.', '']); }
+  h += secOpen('wk', '--ok') + secHead('wk', `How the ${span === 90 ? '3 months' : span / 7 + ' weeks'} went`) + `<section class="card"><ul class="pcnt pv">${cnt.map(c => `<li><span>${esc(c[0])}</span>${c[1]}</li>`).join('')}</ul><p class="note" style="margin:6px 0 0">Today joins once it's over. Days marked as not tracked or unusual are left out.${trackOn('weight') ? ' Weight is a straight line through your weigh-ins from at least the last 4 weeks, so one heavy or light morning doesn\'t swing it.' : ''}</p></section></div>`;
   h += patTips(pf.rows, outOn ? ranked : [], pf.near, days);
   // how output is going
   const wk = (a0, a1) => { const w = patDays(14).filter(x => x.n && x.d >= addDays(todayStr(), -a1) && x.d <= addDays(todayStr(), -a0)); return w.length >= 4 ? w.reduce((s, x) => s + x.avg, 0) / w.length : null; };
   const now = wk(0, 6), before = wk(7, 13);
+  const dk2 = now == null || before == null ? '' : now - before >= 1 ? 'thk' : before - now >= 1 ? 'thn' : 'same';
   const say = now == null || before == null ? 'Not enough days yet. Log output on 4 days in each of the last two weeks to see a trend.'
     : now - before >= 1 ? `Thicker this week than last week (average ${fmt1(now)}, up from ${fmt1(before)}).`
     : before - now >= 1 ? `A bit thinner this week (average ${fmt1(now)}, down from ${fmt1(before)}).` : `About the same as last week (average ${fmt1(now)}).`;
   const perDay = od.length ? od.reduce((s, x) => s + x.n, 0) / od.length : 0;
-  if (outOn) h += `<div class="mh" role="heading" aria-level="2">Output</div><section class="card"><b>How it's going</b><p style="margin:6px 0 0">${esc(say)}</p>${patChart(days)}
-    ${od.length ? `<p class="note" style="margin:8px 0 0">About ${fmt1(perDay)} emptyings a day, on the ${od.length} ${od.length === 1 ? 'day' : 'days'} you logged output.</p>` : ''}
+  if (outOn) h += secOpen('out', '--pro') + secHead('out', 'Output') + `<section class="card"><b>How it's going</b><p class="pdir" style="margin:6px 0 0">${dk2 ? dirIcon(dk2) : ''}<span>${esc(say)}</span></p>${patChart(days)}
+    ${od.length ? `<div class="pvrow" style="margin-top:8px"><p class="note" style="margin:0">About ${fmt1(perDay)} emptyings a day, on the ${od.length} ${od.length === 1 ? 'day' : 'days'} you logged output.</p>${PIC() ? svgA(Math.min(10, Math.round(perDay)) * 12, 14, Array.from({ length: Math.min(10, Math.round(perDay)) }, (_, i) => `<rect x="${i * 12 + 1}" y="1" width="9" height="12" rx="4.5" style="fill:var(--pro);opacity:.75"/>`).join('')) : ''}</div>` : ''}
     ${omd.length ? `<p class="note" style="margin:4px 0 0">Measured output: about ${mlText(omd.reduce((a, x) => a + x.oml, 0) / omd.length)} a day, on the ${omd.length} ${omd.length === 1 ? 'day' : 'days'} you measured every time${omp ? ` (${omp} other ${omp === 1 ? 'day was' : 'days were'} only partly measured, so ${omp === 1 ? "it's" : "they're"} left out)` : ''}.</p>` : ''}
-    ${od.length ? `<details class="more"><summary>See the numbers</summary><table class="ptab"><thead><tr><th>Day</th><th>Consistency</th><th>Emptyings</th>${od.some(x => x.oml) ? '<th>Measured</th>' : ''}</tr></thead><tbody>${od.slice().reverse().map(x => `<tr><td>${esc(shortDate(x.d))}</td><td>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)})</td><td>${x.n}</td>${od.some(y => y.oml) ? `<td>${x.oml ? mlText(x.oml) + (x.omlAll ? '' : ' (part)') : ''}</td>` : ''}</tr>`).join('')}</tbody></table></details>` : ''}</section>`;
-  h += pf.h;
+    ${od.length ? `<details class="more"><summary>See the numbers</summary><table class="ptab"><thead><tr><th>Day</th><th>Consistency</th><th>Emptyings</th>${od.some(x => x.oml) ? '<th>Measured</th>' : ''}</tr></thead><tbody>${od.slice().reverse().map(x => `<tr><td>${esc(shortDate(x.d))}</td><td>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)})</td><td>${x.n}</td>${od.some(y => y.oml) ? `<td>${x.oml ? mlText(x.oml) + (x.omlAll ? '' : ' (part)') : ''}</td>` : ''}</tr>`).join('')}</tbody></table></details>` : ''}</section></div>`;
+  if (pf.h) h += secOpen('mat', '--cal') + pf.h + '</div>';
   // better and harder days
-  const drow = x => `<button class="row" data-a="patDay" data-d="${x.d}"><span><b>${esc(parseD(x.d).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' }))}</b><small>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)}) · ${x.n} emptyings${x.food ? ` · ${fmt(x.cal)} cal, ${fmt1(x.pro)} g protein` : ''}${x.ml ? ` · ${mlText(x.ml)} drinks` : ''}${medsOn(x.d).length ? ` · took ${esc([...new Set(medsOn(x.d).map(m => m.name))].join(', '))}` : ''}</small></span><span class="n">›</span></button>`;
-  if (outOn) { h += `<div class="mh"><span role="heading" aria-level="2">Better days and harder days</span><small>tap one to see the day in order</small></div>`;
+  const drow = (x, k) => `<button class="row ${k}" data-a="patDay" data-d="${x.d}"><span><b>${esc(parseD(x.d).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' }))}</b><small>${esc(consOf(Math.round(x.avg)))} (${fmt1(x.avg)}) · ${x.n} emptyings${x.food ? ` · ${fmt(x.cal)} cal, ${fmt1(x.pro)} g protein` : ''}${x.ml ? ` · ${mlText(x.ml)} drinks` : ''}${medsOn(x.d).length ? ` · took ${esc([...new Set(medsOn(x.d).map(m => m.name))].join(', '))}` : ''}</small>${picScale(x.avg, null, k === 'thk' ? '--thk' : '--thn')}</span><span class="n">›</span></button>`;
+  if (outOn) { h += secOpen('days', '--rose') + secHead('days', 'Better days and harder days', 'tap one to see the day in order');
     if (ranked.length >= 4) { const k = Math.min(3, Math.floor(ranked.length / 2));
-      h += `<div class="ls"><p class="note" style="margin:8px 0 2px">Thickest output</p>${ranked.slice(0, k).map(drow).join('')}</div><div class="ls" style="margin-top:8px"><p class="note" style="margin:8px 0 2px">Thinnest output</p>${ranked.slice(-k).reverse().map(drow).join('')}</div>`; }
-    else h += `<div class="ls"><p class="empty">Shows once you have 4 past days with at least 2 emptyings logged. You have ${ranked.length} so far.</p></div>`; }
-  paint(h + tabBar());
+      h += `<div class="ls"><div style="padding-top:8px">${kindHead('thk', 'Thickest output', true)}</div>${ranked.slice(0, k).map(x => drow(x, 'thk')).join('')}</div><div class="ls" style="margin-top:8px"><div style="padding-top:8px">${kindHead('thn', 'Thinnest output', true)}</div>${ranked.slice(-k).reverse().map(x => drow(x, 'thn')).join('')}</div>`; }
+    else h += `<div class="ls"><p class="empty">Shows once you have 4 past days with at least 2 emptyings logged. You have ${ranked.length} so far.</p></div>`; h += '</div>'; }
+  paint(`<div class="pat${D.show.patternColour !== false ? ' pcol' : ''}">${h}</div>` + tabBar());
 }
 /* ---------- R1: weight, once a week. Optional (Settings > What I track). Kept in kg; shown in kg or lb. ---------- */
 const wUnit = () => S.wUnit === 'lb' ? 'lb' : 'kg';
@@ -3264,8 +3307,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && da
 function devPanel() {
   const btn = document.createElement('button'); btn.className = 'dev'; btn.textContent = 'Design'; document.body.appendChild(btn);
   const SZ = [['text', 'Text size', 14, 20, 1, 'px'], ['tileHeight', 'Menu box height', 44, 84, 2, 'px'], ['spacing', 'Space between boxes', 4, 16, 1, 'px'], ['corners', 'Corner roundness', 4, 28, 1, 'px'], ['barThickness', 'Bar thickness', 6, 20, 1, 'px']];
-  const CO = [['calLight', 'Calories, light mode'], ['proLight', 'Protein, light mode'], ['bonusLight', 'Bonus, light mode'], ['calDark', 'Calories, dark mode'], ['proDark', 'Protein, dark mode'], ['bonusDark', 'Bonus, dark mode']];
-  const SH = [['quickBoost', '"Need a quick boost?" row'], ['todaySoFar', '"Today so far" list'], ['moreNumbers', 'Fat, sodium and potassium'], ['undoMessage', '"Added" message with Undo'], ['backupReminder', 'Backup reminder']];
+  const CO = [['calLight', 'Calories, light mode'], ['proLight', 'Protein, light mode'], ['bonusLight', 'Bonus, light mode'], ['calDark', 'Calories, dark mode'], ['proDark', 'Protein, dark mode'], ['bonusDark', 'Bonus, dark mode'], ['thickerLight', 'Patterns: thicker, light mode'], ['thinnerLight', 'Patterns: thinner, light mode'], ['reachedLight', 'Patterns: target reached, light mode'], ['thickerDark', 'Patterns: thicker, dark mode'], ['thinnerDark', 'Patterns: thinner, dark mode'], ['reachedDark', 'Patterns: target reached, dark mode']];
+  const SH = [['quickBoost', '"Need a quick boost?" row'], ['todaySoFar', '"Today so far" list'], ['moreNumbers', 'Fat, sodium and potassium'], ['undoMessage', '"Added" message with Undo'], ['backupReminder', 'Backup reminder'], ['patternColour', 'Patterns: section colours'], ['patternPictures', 'Patterns: small pictures beside each line']];
   let panel = null;
   const keep = () => { try { localStorage.setItem(DKEY, JSON.stringify(D)); } catch (_) {} applyDesign(); render(); $('#dcopy') && ($('#dout').value = 'Food diary settings:\n' + JSON.stringify(D)); };
   btn.onclick = () => {
