@@ -76,10 +76,10 @@ const reached = (v, t) => Math.round(v) >= Math.round(t);
 const targetFor = date => { const t = S.targets.filter(x => x.from <= date).sort((a, b) => a.from < b.from ? -1 : 1).pop(); return t || null; };
 const food = id => S.foods.find(f => f.id === id);
 // a batch's leftovers (Build a meal > A batch to share out): what's left is worked out from what's been logged, so logging all of it takes it off the menu and Undo brings it back
-const isLeft = f => f && f.usual === 'all that\'s left' && /the rest of the batch$/.test(f.name || '');
+const isLeft = f => !!f && (!!f.batchLeft || f.usual === 'all that\'s left' && /the rest of the batch$/.test(f.name || ''));
 const leftOf = f => Math.max(0, 1 - S.log.reduce((a, e) => a + allParts(e).reduce((b, p) => b + (p.foodId === f.id ? (p.mult || 0) : 0), 0), 0));
 const menuFoods = () => S.foods.filter(f => !f.once && !f.removed && !(f.until && f.until < todayStr()) && !(isLeft(f) && leftOf(f) < 0.02));
-const portionsOf = f => { if (isLeft(f)) { const r = leftOf(f); return [{ name: 'all that\'s left', mult: r }, ...(r > 0.1 ? [{ name: 'half of what\'s left', mult: r / 2 }] : []), ...(f.portions || []).filter(p => !/what's left/.test(p.name) && p.mult < r - 0.01)]; }
+const portionsOf = f => { if (f.batchLeft) return [{ name: 'all that\'s left', mult: leftOf(f) }]; if (isLeft(f)) { const r = leftOf(f); return [{ name: 'all that\'s left', mult: r }, ...(r > 0.1 ? [{ name: 'half of what\'s left', mult: r / 2 }] : []), ...(f.portions || []).filter(p => !/what's left/.test(p.name) && p.mult < r - 0.01)]; }
   const ps = [{ name: f.usual || 'usual amount', mult: 1 }, ...(f.portions || [])];
   // soft cheeses sold as a round (brie, camembert): slices of the round are easier to picture than ounces
   if (f.g > 0 && /\b(camembert|brie)\b/i.test(f.srcName || f.name) && !ps.some(p => /round/.test(p.name))) ps.splice(1, 0, ...ROUND.map(([n, g]) => ({ name: n, mult: g / f.g, est: true })));
@@ -101,13 +101,42 @@ function picHint(f, p) {
   const liquid = /beverage|milk|juice|drink|soup|broth|coffee|tea\b|smoothie|latte|\bwater\b|syrup|sauce|gravy|oil\b|dressing/.test(nm) && !/cheese|chocolate, milk|powder|canned|melon|applesauce/.test(nm);
   const cheese = /cheese|cheddar|brie|camembert|gouda|mozzarella|swiss|havarti|feta|parmesan|colby|monterey|provolone|edam|gruyere/.test(nm) && !/cottage|cream cheese|cheese, cream|spread|sauce|ricotta|cake|pizza|macaroni|sandwich/.test(nm);
   const meat = /^(beef|pork|lamb|veal|chicken|turkey|fish|salmon|tuna|ham|game meat)\b/.test(nm) || /\b(chicken|beef|pork|turkey|fish|salmon|meat)\b/.test(nm) && !/soup|broth|noodle|pie|sandwich/.test(nm);
-  if (/\boz\b/.test(t) && !/fl oz/.test(t)) {
-    if (cheese) return near('a piece the size of your thumb', 1) || near('about 1½ thumb-size pieces', 1.5) || near('2 thumb-size pieces', 2) || near('half your thumb', 0.5) || '';
-    if (meat) return near('the size of your palm, or a deck of cards', 3) || near('about half your palm', 1.5) || near('a palm and a half', 4) || '';
+  // C1 (2026-12-15): weights show in grams now, so the pictures go by grams (28 g is the old 1 oz, 85 g the old 3 oz)
+  const gw = t.match(/^(\d+(?:\.\d+)?) g\b/);
+  if (gw) { const g = +gw[1], ng = (a, b) => Math.abs(g - b) <= Math.max(3, b * 0.06) && a;
+    if (cheese) return ng('a piece the size of your thumb', 28) || ng('about 1½ thumb-size pieces', 42) || ng('2 thumb-size pieces', 57) || ng('half your thumb', 14) || '';
+    if (meat) return ng('the size of your palm, or a deck of cards', 85) || ng('about half your palm', 42) || ng('a palm and a half', 113) || '';
     return ''; }
   if (/\bcups?\b/.test(t) && !liquid) return near('a baseball, or your fist', 1) || near('half a fist', 0.5) || near('a golf ball', 0.25) || near('about a third of a fist', 1 / 3) || near('a fist and a half', 1.5) || near('2 fists', 2) || near('three quarters of a fist', 0.75) || '';
   if (/\btbsp\b/.test(t) && !liquid) return near('a ping-pong ball', 2) || near('half a ping-pong ball', 1) || '';
   return ''; }
+/* C1 (A, 2026-12-15): no ounces on screen. A asked for "whatever is most usable in Canada". Canadian Nutrition Facts tables give a kitchen measure first
+   and the metric amount in brackets, like "1 cup (250 mL)" (CFIA, Nutrition facts table: serving size). So ounces become grams, fluid ounces become mL,
+   and a whole amount in fluid ounces becomes cups when it's close to a cup measure. Amounts that are already pictures (a thumb-size piece) lead with the picture. */
+const OZ_G = 28.35, FLOZ_ML = 29.57;
+const ozNum = v => { v = String(v).trim(); const fr = v.match(/^(\d+)\/(\d+)$/); return fr ? +fr[1] / +fr[2] : fracNum(v); };
+const mlOf = n => n % 8 === 0 ? n / 8 * 240 : n * FLOZ_ML < 100 ? Math.round(n * FLOZ_ML) : Math.round(n * FLOZ_ML / 5) * 5; // a US cup is 240 mL on labels
+const CUPW = [[0.25, '¼ cup'], [1 / 3, '⅓ cup'], [0.5, '½ cup'], [2 / 3, '⅔ cup'], [0.75, '¾ cup'], [1, '1 cup'], [1.25, '1¼ cups'], [1.5, '1½ cups'], [2, '2 cups'], [2.5, '2½ cups'], [3, '3 cups'], [4, '4 cups']];
+const OZ_PICS = [[/^1 oz \(a (piece )?(about )?the size of your thumb\)$|^1 oz \(a piece (about )?the size of your thumb\)$/i, '1 thumb-size piece (28 g)'], [/^3 oz \(a palm-size piece\)$|^3 oz \(a palm, or a deck of cards\)$|^3 oz \(a piece about the size of your palm\)$/i, '1 palm-size piece (85 g)'],
+  [/^3 oz \(a palm-size amount\)$/i, 'a palm-size amount (85 g)'], [/^1 oz \(a small handful\)$/i, 'a small handful (28 g)']];
+function ozFix(t) {
+  if (!t || typeof t !== 'string' || !/\boz\b|cubic inch/i.test(t)) return t;
+  for (const [re, v] of OZ_PICS) if (re.test(t)) return v;
+  let s = t;
+  const whole = s.match(/^([\d.\/½¼¾⅓⅔]+)\s*fl\.? ?oz$/i);
+  if (whole) { const n = ozNum(whole[1]); if (n) { const w = CUPW.find(([v]) => Math.abs(v - n / 8) / v < 0.04); return w ? `${w[1]} (${mlOf(n)} mL)` : `${mlOf(n)} mL`; } }
+  s = s.replace(/(\d+\/\d+|\d*\.\d+|\d+|[½¼¾⅓⅔])\s*fl\.? ?oz\b/gi, (m, n) => { const v = ozNum(n); return v ? `${mlOf(v)} mL` : m; });
+  s = s.replace(/(\d+\/\d+|\d*\.\d+|\d+|[½¼¾⅓⅔])\s*oz\b/gi, (m, n) => { const v = ozNum(n); return v ? `${Math.round(v * OZ_G)} g` : m; });
+  s = s.replace(/\b1 cubic inch\b/i, '1 cube, 2.5 cm a side');
+  return s.replace(/^(\d+ g) \(\d+ ?g\)$/, '$1').replace(/^(\d+ mL) \(\d+ ?ml\)$/i, '$1').replace(/, \(/g, ' (').replace(/\( +/g, '(').replace(/ +\)/g, ')');
+}
+// foods and diary entries saved before 2026-12-15 still say oz; the amounts stay the same, only the words change
+{ let ch = false; const fx = (o, k) => { if (o && typeof o[k] === 'string') { const v = ozFix(o[k]); if (v !== o[k]) { o[k] = v; ch = true; } } };
+  const fxParts = L => (L || []).forEach(p => fx(p, 'portion'));
+  S.foods.forEach(f => { fx(f, 'usual'); (f.portions || []).forEach(p => fx(p, 'name')); (f.brands || []).forEach(b => { fx(b, 'usual'); (b.portions || []).forEach(p => fx(p, 'name')); }); if (f.batchOf) fxParts(f.batchOf.parts); fxParts(f.parts); });
+  S.log.forEach(e => { fx(e, 'portion'); fxParts(e.parts); });
+  [S.smoothie, ...Object.values(S.builders || {})].forEach(b => b && fxParts(b.last)); if (S.bDraft) fxParts(S.bDraft.parts);
+  if (ch) save(); }
 const entriesOn = date => S.log.map((e, i) => [e, i]).filter(x => x[0].date === date).sort((a, b) => (a[0].time < b[0].time ? 1 : a[0].time > b[0].time ? -1 : b[1] - a[1])).map(x => x[0]);
 const allParts = e => [e, ...(e.parts || [])];
 const sumOf = (e, k) => allParts(e).reduce((a, p) => a + (p[k] || 0), 0);
@@ -259,10 +288,10 @@ function render() {
   const shown = f => !isBuild(f.kind) || usedB.has(f.kind) || f.bshow || editMenu;
   { const u14 = useCounts(14), often = menu.filter(f => u14[f.id]).sort((a, b) => u14[b.id] - u14[a.id] || a.name.localeCompare(b.name)).slice(0, 6);
     if (often.length >= 3) h += S.oftenHide ? `<button class="gh" data-a="oftenShow" aria-expanded="false"><span>Often <small>${often.length}</small></span><span class="chev">Open<span aria-hidden="true"> ⌄</span></span></button>`
-      : `<div class="often"><div class="oh"><span role="heading" aria-level="2">Often</span><small>your top 6, last 2 weeks</small><button class="lk" data-a="oftenHide" aria-expanded="true" style="margin-left:auto;font-size:calc(var(--u)*13);min-height:36px">Close<span aria-hidden="true"> ⌃</span></button></div><div class="mn">${often.map(f => `<button class="tile${gotCls(f.id)}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.usual || '')}</span></button>`).join('')}</div></div>`; }
+      : `<div class="often"><div class="oh"><span role="heading" aria-level="2">Often</span><small>your top 6, last 2 weeks</small><button class="lk" data-a="oftenHide" aria-expanded="true" style="margin-left:auto;font-size:calc(var(--u)*13);min-height:36px">Close<span aria-hidden="true"> ⌃</span></button></div><div class="mn">${often.map(f => `<button class="tile${gotCls(f.id)}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${esc(f.batchLeft ? batchTileSub(f) : f.usual || '')}</span></button>`).join('')}</div></div>`; }
   h += GROUPS.map(g => { const L = menu.filter(f => groupOf(f) === g && shown(f)).sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name)); if (!L.length) return '';
     const showHead = menu.some(f => groupOf(f) !== 'Other'), open = !showHead || (S.openGroups || []).includes(g);
-    const tiles = `<div class="mn">${L.map(f => `<button class="tile${editMenu ? ' ed' : ''}${gotCls(f.id)}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${f.until ? `leftovers, until ${esc(shortDate(f.until))}` : (f.brands && f.brand ? esc(f.brand) + ' · ' : '') + esc(f.usual || '')}</span></button>`).join('')}${g !== 'Build a meal' && showHead ? `<button class="tile add" data-addin="${esc(g)}">+ Add to ${esc(g)}<small>for today, your menu or both</small></button>` : ''}</div>`;
+    const tiles = `<div class="mn">${L.map(f => `<button class="tile${editMenu ? ' ed' : ''}${gotCls(f.id)}" data-tap="${f.id}"><b>${esc(f.name)}</b><span>${f.batchLeft ? esc(batchTileSub(f)) : f.until ? `leftovers, until ${esc(shortDate(f.until))}` : (f.brands && f.brand ? esc(f.brand) + ' · ' : '') + esc(f.usual || '')}</span></button>`).join('')}${g !== 'Build a meal' && showHead ? `<button class="tile add" data-addin="${esc(g)}">+ Add to ${esc(g)}<small>for today, your menu or both</small></button>` : ''}</div>`;
     if (!showHead) return tiles;
     if (!open) return `<button class="gh" data-grp="${esc(g)}" aria-expanded="false"><span>${esc(g)} <small>${L.length}</small></span><span class="chev" aria-hidden="true">Open<span aria-hidden="true"> ⌄</span></span></button>`;
     return `<div class="grp"><button class="gh" data-grp="${esc(g)}" aria-expanded="true"><span>${esc(g)} <small>${L.length}</small></span><span class="chev">Close<span aria-hidden="true"> ⌃</span></span></button>${tiles}${L.length > 4 ? `<button class="gclose" data-grp="${esc(g)}">Close ${esc(g)}<span aria-hidden="true"> ⌃</span></button>` : ''}</div>`; }).join('');
@@ -867,7 +896,7 @@ async function lookupCode(code, after = {}) {
   // per serving when the label gives it; otherwise worked out from the per-100 g numbers
   const val = (k, scale = 1) => { const s = g(k + '_serving'), h = g(k + '_100g'); const v = s != null && hasServ ? s : h == null ? null : sq ? h * sq / 100 : hasServ ? null : h; return v == null ? '' : Math.round(v * scale * 10) / 10; };
   const name = [p.brands ? String(p.brands).split(',')[0].trim() : '', (p.product_name_en || p.product_name || '').trim()].filter(Boolean).join(' ');
-  labelSheet({ ...after, code, off: true, name: name.slice(0, 80), serving: hasServ || sq ? (p.serving_size || `${sq} g`) : '100 g',
+  labelSheet({ ...after, code, off: true, name: name.slice(0, 80), serving: hasServ || sq ? ozFix(p.serving_size || `${sq} g`) : '100 g',
     cal: val('energy-kcal'), fat: val('fat'), sod: val('sodium', 1000), pot: val('potassium', 1000), pro: val('proteins'), mg: val('magnesium', 1000),
     note: (hasServ || sq) ? '' : "Open Food Facts only had numbers per 100 g. Change the serving to match your label if you can." });
 }
@@ -970,7 +999,7 @@ const BRAND_DRINKS = () => [
   { id: 'coffee', name: 'Coffee', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0.3, sod: 5, pot: 122, mg: 7.5, source: 'USDA food list, brewed coffee, black' },
   { id: 'decaf', name: 'Decaf coffee', short: 'Decaf', unit: 'pour', base: 250, ml: 250, cal: 0, pro: 0.3, sod: 5, pot: 135, mg: 12.5, source: 'USDA food list, brewed decaf, black' },
   { id: 'tea', name: 'Tea', unit: 'pour', base: 250, ml: 250, cal: 2.5, pro: 0, sod: 8, pot: 92, mg: 7.5, source: 'USDA food list, black tea, plain' },
-  { id: 'liquidiv', name: 'Liquid IV', unit: 'sachet', ml: 500, cal: 50, pro: 0, sod: 560, pot: 370, mg: 0, est: true, source: 'Liquid I.V. Hydration Multiplier, Lemon Lime, US label: 1 stick in 16 oz water. No magnesium on the label. Check your box; flavours differ.' },
+  { id: 'liquidiv', name: 'Liquid IV', unit: 'sachet', ml: 500, cal: 50, pro: 0, sod: 560, pot: 370, mg: 0, est: true, source: 'Liquid I.V. Hydration Multiplier, Lemon Lime, US label: 1 stick in about 500 mL of water. No magnesium on the label. Check your box; flavours differ.' },
   { id: 'lmnt', name: 'LMNT', unit: 'sachet', ml: 500, cal: 10, pro: 0, sod: 1000, pot: 200, mg: 60, est: true, source: 'LMNT website: 1,000 mg sodium, 200 mg potassium and 60 mg magnesium per stick. Calories are an estimate; check your box.' },
   { id: 'organika', name: 'Organika electrolytes', short: 'Organika', unit: 'sachet', ml: 500, cal: 0, pro: 0, sod: 30, pot: 150, est: true, source: 'Organika Electrolytes, Canadian label as listed by Fullscript: 30 mg sodium, 150 mg potassium per 3.5 g sachet or scoop, mixed in 500 ml water. 0 g sugar; calories are an estimate.' },
   { id: 'juice', name: 'Small fruit juice', short: 'Juice', unit: 'pour', base: 200, ml: 200, cal: 98, pro: 1.4, sod: 4, pot: 356, mg: 20, source: 'USDA food list, orange juice from concentrate, 200 ml' },
@@ -1080,8 +1109,8 @@ function drinkTypeSheet(id, after) {
 }
 
 /* ---------- a clean start for a new person: 15 everyday foods from the USDA list ---------- */
-const STARTER = [['Egg, whole, cooked, hard-boiled', 'Protein', '1 large', 50], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', 'Protein', '3 oz (a palm-size piece)', 85], ['Fish, tuna, light, canned in water, drained solids', 'Protein', '3 oz drained (about ⅔ of a 170 g can)', 85],
-  ['Yogurt, Greek, plain, whole milk', 'Cheese and dairy', '¾ cup', 170], ['Cheese, cheddar', 'Cheese and dairy', '1 oz (a piece about the size of your thumb)', 28], ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', 'Cheese and dairy', '1 cup', 244], ['Cheese, cottage, creamed, large or small curd', 'Cheese and dairy', '½ cup', 113],
+const STARTER = [['Egg, whole, cooked, hard-boiled', 'Protein', '1 large', 50], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', 'Protein', '1 palm-size piece (85 g)', 85], ['Fish, tuna, light, canned in water, drained solids', 'Protein', '85 g drained (about ⅔ of a 170 g can)', 85],
+  ['Yogurt, Greek, plain, whole milk', 'Cheese and dairy', '¾ cup', 170], ['Cheese, cheddar', 'Cheese and dairy', '1 thumb-size piece (28 g)', 28], ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', 'Cheese and dairy', '1 cup', 244], ['Cheese, cottage, creamed, large or small curd', 'Cheese and dairy', '½ cup', 113],
   ['Peanut butter, smooth style, with salt', 'Add-ons', '1 tbsp', 16], ['Butter, salted', 'Add-ons', '1 tsp', 4.7], ['Honey', 'Add-ons', '1 tbsp', 21],
   ['Bananas, raw', 'Fruit and vegetables', '1 medium', 118], ['Apples, raw, with skin', 'Fruit and vegetables', '1 medium', 182],
   // gentle cooked vegetables for an ileostomy: soft, peeled, low fibre (UCLH leaflet); amounts are USDA household measures
@@ -1092,7 +1121,7 @@ const STARTER = [['Egg, whole, cooked, hard-boiled', 'Protein', '1 large', 50], 
   ['Rice, white, long-grain, regular, cooked, enriched, with salt', 'Sides and staples', '1 cup', 158], ['KEEBLER, TOWN HOUSE, FLIPSIDES, Pretzel Crackers, Original', 'Snacks', '10 crackers', 30]];
 // set a starter food's usual amount to an everyday size, keeping the list's other measures as extra amounts
 function setUsual(f, i, label, g) {
-  const x = LIST.foods[i]; f.usual = label; f.g = g; f.cal = x[1] * g / 100; f.pro = x[2] * g / 100;
+  label = ozFix(label); const x = LIST.foods[i]; f.usual = label; f.g = g; f.cal = x[1] * g / 100; f.pro = x[2] * g / 100;
   if (x[3] != null) f.fat = x[3] * g / 100; if (x[4] != null) f.sod = x[4] * g / 100; if (x[5] != null) f.pot = x[5] * g / 100; if (x[6] != null) f.mg = x[6] * g / 100;
   f.portions = listMeasures(i).filter(m => m[0] !== label).map(m => ({ name: m[0], mult: m[1] / g }));
 }
@@ -1114,17 +1143,17 @@ const A_LIST = [
   { name: 'Mango fruit cup', g: 'Fruit and vegetables', label: '1 cup (113 g)', cal: 80, pro: 0.5, fat: 0, sod: 10, est: true, tags: 'mango cup fruit snack', source: 'Estimate from typical mango fruit cups in juice or light syrup (about 70 to 90 cal a 113 g cup, almost no protein). Check your cup.' },
   { u: 'Egg, whole, cooked, scrambled', name: 'Scrambled eggs', g: 'Protein', label: '2 eggs, scrambled', gr: 122, tags: 'egg breakfast' },
   { u: 'Egg, whole, cooked, fried', name: 'Fried egg', g: 'Protein', label: '1 large egg', gr: 46, tags: 'egg breakfast' },
-  { u: 'Cheese, colby', name: 'Marble cheese', g: 'Cheese and dairy', label: '1 oz (a piece the size of your thumb)', gr: 28.4, est: true, tags: 'cheddar colby', source: 'USDA colby cheese, the closest match to marble (a mix of colby and cheddar)' },
+  { u: 'Cheese, colby', name: 'Marble cheese', g: 'Cheese and dairy', label: '1 thumb-size piece (28 g)', gr: 28.4, est: true, tags: 'cheddar colby', source: 'USDA colby cheese, the closest match to marble (a mix of colby and cheddar)' },
   { u: 'Cheese product, pasteurized process, American, vitamin D fortified', name: 'Cheese slice', g: 'Cheese and dairy', label: '1 slice (like Kraft Singles)', gr: 21, tags: 'singles processed' },
   { u: 'Salami, dry or hard, pork, beef', name: 'Salami', g: 'Protein', label: '3 thin slices', gr: 29.4, tags: 'deli' },
-  { u: 'Kielbasa, fully cooked, grilled', name: 'Kielbasa', g: 'Protein', label: '3 oz (a piece about the size of your palm)', gr: 85, tags: 'sausage polish' },
+  { u: 'Kielbasa, fully cooked, grilled', name: 'Kielbasa', g: 'Protein', label: '1 palm-size piece (85 g)', gr: 85, tags: 'sausage polish' },
   { u: 'Pepperoni, beef and pork, sliced', name: 'Pepperoni slices', g: 'Protein', label: '10 slices (like on a pizza)', gr: 20, tags: 'deli' },
   { name: 'Pepperellos', g: 'Snacks', label: '1 stick (25 g)', cal: 70, pro: 5, fat: 6, sod: 260, est: true, tags: 'pepperoni stick president\'s choice pepperettes', source: 'President\'s Choice Pepperellos Original, label values as listed on MyFoodDiary: 70 cal and 5 g protein per 25 g stick. Check your package.' },
   { u: 'Turkey breast, sliced, prepackaged', name: 'Deli turkey', g: 'Protein', label: '3 slices', gr: 45, tags: 'sliced turkey breast sandwich' },
   { u: 'Pork, cured, bacon, pre-sliced, cooked, pan-fried', name: 'Bacon', g: 'Protein', label: '2 slices, cooked', gr: 23, tags: 'breakfast' },
-  { u: 'Turkey, all classes, light meat, cooked, roasted', name: 'Turkey, roasted (white meat)', g: 'Protein', label: '3 oz (a palm-size piece)', gr: 85 },
-  { u: 'Pork, fresh, ground, cooked', name: 'Ground pork, cooked', g: 'Protein', label: '3 oz (a palm-size amount)', gr: 85 },
-  { u: 'Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, all grades, cooked, broiled', name: 'Steak (sirloin), cooked', g: 'Protein', label: '3 oz (a palm, or a deck of cards)', gr: 85, tags: 'beef' },
+  { u: 'Turkey, all classes, light meat, cooked, roasted', name: 'Turkey, roasted (white meat)', g: 'Protein', label: '1 palm-size piece (85 g)', gr: 85 },
+  { u: 'Pork, fresh, ground, cooked', name: 'Ground pork, cooked', g: 'Protein', label: 'a palm-size amount (85 g)', gr: 85 },
+  { u: 'Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, all grades, cooked, broiled', name: 'Steak (sirloin), cooked', g: 'Protein', label: '1 palm-size piece (85 g)', gr: 85, tags: 'beef' },
   { u: 'Pork, fresh, loin, center loin (chops), bone-in, separable lean and fat, cooked, broiled', name: 'Pork chop, cooked', g: 'Protein', label: '1 chop', gr: 157 },
   { u: 'Tomatoes, red, ripe, raw, year round average', name: 'Tomatoes', g: 'Fruit and vegetables', label: '½ cup cherry tomatoes (about 5)', gr: 75, tags: 'tomato' },
   { u: 'Cucumber, with peel, raw', name: 'Cucumber', g: 'Fruit and vegetables', label: '½ cup slices (peel it if skins bother you)', gr: 52, tags: 'cucumbers' },
@@ -1147,21 +1176,21 @@ const A_LIST = [
 // search words for list foods whose USDA names don't use everyday words
 const XTAGS = { 'Candies, marshmallows': 'marshmallow guimauve thicken', 'Tortillas, ready-to-bake or -fry, flour, refrigerated': 'wrap wraps', 'Bread, white, commercially prepared, toasted': 'toast', 'Bread, whole-wheat, commercially prepared, toasted': 'toast brown', 'Egg, whole, cooked, hard-boiled': 'boiled egg eggs', 'Fish, tuna, light, canned in water, drained solids': 'canned tuna', 'Mangos, raw': 'mango', 'Melons, cantaloupe, raw': 'melon', 'Ground turkey, cooked': 'turkey' };
 const STARTER_MORE = [
-  { name: 'Shepherd\'s pie', g: 'Meals', label: '1 serving (about 1 cup)', cal: 313, pro: 20.1, fat: 14, sod: 561, pot: 703, est: true, source: 'Estimate built from USDA parts: 2 oz cooked lean ground beef, ½ cup mashed potato, ¼ cup mixed vegetables. Homemade versions vary.' },
+  { name: 'Shepherd\'s pie', g: 'Meals', label: '1 serving (about 1 cup)', cal: 313, pro: 20.1, fat: 14, sod: 561, pot: 703, est: true, source: 'Estimate built from USDA parts: 57 g cooked lean ground beef, ½ cup mashed potato, ¼ cup mixed vegetables. Homemade versions vary.' },
   { name: 'Spaghetti and meatballs', g: 'Meals', label: '1 bowl (1 cup pasta, 4 meatballs, sauce)', cal: 475, pro: 19.8, fat: 20, sod: 1239, pot: 699, est: true, source: 'Estimate built from USDA parts: 1 cup cooked pasta, 4 frozen Italian meatballs, ½ cup marinara sauce.' },
-  { name: 'Ground beef and pasta', g: 'Meals', label: '1 bowl (1 cup pasta, 3 oz beef, sauce)', cal: 445, pro: 31.7, fat: 15, sod: 527, pot: 612, est: true, source: 'Estimate built from USDA parts: 1 cup cooked pasta, 3 oz cooked lean ground beef, ¼ cup marinara sauce.' },
-  { name: 'Ground beef and rice', g: 'Meals', label: '1 bowl (1 cup rice, 3 oz beef)', cal: 423, pro: 27.8, fat: 13, sod: 679, pot: 401, est: true, source: 'Estimate built from USDA parts: 1 cup cooked white rice, 3 oz cooked lean ground beef.' },
+  { name: 'Ground beef and pasta', g: 'Meals', label: '1 bowl (1 cup pasta, 85 g beef, sauce)', cal: 445, pro: 31.7, fat: 15, sod: 527, pot: 612, est: true, source: 'Estimate built from USDA parts: 1 cup cooked pasta, 85 g cooked lean ground beef, ¼ cup marinara sauce.' },
+  { name: 'Ground beef and rice', g: 'Meals', label: '1 bowl (1 cup rice, 85 g beef)', cal: 423, pro: 27.8, fat: 13, sod: 679, pot: 401, est: true, source: 'Estimate built from USDA parts: 1 cup cooked white rice, 85 g cooked lean ground beef.' },
   ['Fast Food, Pizza Chain, 14" pizza, cheese topping, regular crust', 'Meals', '1 slice', 107], ['Fast Food, Pizza Chain, 14" pizza, pepperoni topping, regular crust', 'Meals', '1 slice', 111],
   ['Lasagna with meat sauce, frozen, prepared', 'Meals', '1 piece', 123], ['Macaroni and cheese, dry mix, prepared with 2% milk and 80% stick margarine from dry mix', 'Meals', '1 cup', 198],
   ['Chili con carne with beans, canned entree', 'Meals', '1 cup', 242], ['Fast foods, burrito, with beans and beef', 'Meals', '1 burrito', 241], ['Fast foods, quesadilla, with chicken', 'Meals', '1 quesadilla', 180],
   ['Fish, tuna salad', 'Meals', '½ cup', 103], ['Beef stew, canned entree', 'Meals', '1 cup', 196], ['Restaurant, Chinese, fried rice, without meat', 'Meals', '1 cup', 137], ['Soup, chicken noodle, canned, prepared with equal volume water', 'Meals', '1 cup', 248],
   ['Pasta, cooked, enriched, with added salt', 'Sides and staples', '1 cup', 124], ['Potatoes, mashed, home-prepared, whole milk and margarine added', 'Sides and staples', '½ cup', 105], ['Potato salad, home-prepared', 'Sides and staples', '½ cup', 125],
-  [B85, 'Protein', '3 oz (a palm-size amount)', 85], ['Ground turkey, cooked', 'Protein', '3 oz (a palm-size amount)', 85], ['Meatballs, frozen, Italian style', 'Protein', '3 meatballs', 56], ['Chicken, broilers or fryers, thigh, meat only, cooked, roasted', 'Protein', '1 thigh', 116],
+  [B85, 'Protein', 'a palm-size amount (85 g)', 85], ['Ground turkey, cooked', 'Protein', 'a palm-size amount (85 g)', 85], ['Meatballs, frozen, Italian style', 'Protein', '3 meatballs', 56], ['Chicken, broilers or fryers, thigh, meat only, cooked, roasted', 'Protein', '1 thigh', 116],
   { name: 'Farm Girl cereal', g: 'Breads and baking', label: '1 bowl (28 g, about ⅔ cup)', cal: 118, pro: 9, fat: 2, sod: 105, est: true, tags: 'cereal breakfast', source: 'Farm Girl Rainbow Hoops label as listed on Eat This Much: 118 cal and 9 g protein in 28 g. Flavours differ (Costco Canada lists 12 to 13 g protein a serving for some), so check your box and tap Change for my brand.' },
   ['Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame)', 'Breads and baking', '1 bagel', 99], ['English muffins, plain, enriched, with ca prop (includes sourdough)', 'Breads and baking', '1 muffin', 57], ['Tortillas, ready-to-bake or -fry, flour, refrigerated', 'Breads and baking', '1 tortilla', 48],
-  ['Snacks, granola bars, soft, uncoated, plain', 'Snacks', '1 bar', 28], ['Snacks, trail mix, regular', 'Snacks', '¼ cup', 37.5], ['Nuts, mixed nuts, dry roasted, with peanuts, without salt added', 'Snacks', '1 oz (a small handful)', 28.4],
-  ['Snacks, popcorn, oil-popped, microwave, regular flavor, no trans fat', 'Snacks', '3 cups popped', 33], ['Crackers, wheat, regular', 'Snacks', '8 crackers', 17], ['Ice creams, vanilla', 'Snacks', '½ cup', 66], ['Puddings, chocolate, ready-to-eat', 'Snacks', '1 snack cup (4 oz, about ½ cup)', 108],
-  ['Cheese, mozzarella, whole milk', 'Cheese and dairy', '1 oz', 28.4],
+  ['Snacks, granola bars, soft, uncoated, plain', 'Snacks', '1 bar', 28], ['Snacks, trail mix, regular', 'Snacks', '¼ cup', 37.5], ['Nuts, mixed nuts, dry roasted, with peanuts, without salt added', 'Snacks', 'a small handful (28 g)', 28.4],
+  ['Snacks, popcorn, oil-popped, microwave, regular flavor, no trans fat', 'Snacks', '3 cups popped', 33], ['Crackers, wheat, regular', 'Snacks', '8 crackers', 17], ['Ice creams, vanilla', 'Snacks', '½ cup', 66], ['Puddings, chocolate, ready-to-eat', 'Snacks', '1 snack cup (113 g, about ½ cup)', 108],
+  ['Cheese, mozzarella, whole milk', 'Cheese and dairy', '28 g', 28.4],
   { u: 'Yogurt, Greek, plain, whole milk', name: 'Greek yogurt (as a topping)', g: 'Add-ons', label: '2 tbsp (like sour cream)', gr: 28 },
   { u: 'Cheese, cheddar', name: 'Shredded cheese', g: 'Add-ons', label: '¼ cup', gr: 28 },
   ['Sauce, salsa, ready-to-serve', 'Add-ons', '2 tbsp', 36],
@@ -1175,7 +1204,7 @@ const STARTER_MORE = [
   {"name": "Babybel", "g": "Cheese and dairy", "label": "1 cheese", "cal": 70, "pro": 5, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
   {"name": "Laughing Cow", "g": "Cheese and dairy", "label": "1 wedge", "cal": 45, "pro": 2, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
   {"name": "Deli ham", "g": "Protein", "label": "3 slices (55 g)", "cal": 60, "pro": 9, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
-  {"name": "Smoked salmon", "g": "Protein", "label": "2 oz (55 g)", "cal": 65, "pro": 10, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
+  {"name": "Smoked salmon", "g": "Protein", "label": "55 g", "cal": 65, "pro": 10, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
   {"name": "Annie's mac and cheese", "g": "Meals", "label": "1 cup, made as the box says", "cal": 330, "pro": 11, "est": true, "source": "Typical label values, Claude's estimate. Check against your package"},
   {"name": "Banana oatmeal muffin", "g": "Breads and baking", "label": "1, homemade", "cal": 220, "pro": 5, "est": true, "source": "Typical recipe, Claude's estimate. Send Claude your recipe to make it exact"},
   {"name": "Greek yogurt blueberry muffin", "g": "Breads and baking", "label": "1 small, homemade", "cal": 200, "pro": 6, "est": true, "source": "Typical recipe, Claude's estimate. Send Claude your recipe to make it exact"},
@@ -1206,7 +1235,7 @@ const TAKEOUT = [
   {"g": "Takeout", "est": true, "name": "Chicken chow mein", "label": "half an order", "cal": 257, "pro": 20.4, "fat": 8, "sod": 939, "pot": 374, "tags": "chinese noodles noodle", "source": "USDA food list (\"Restaurant, Chinese, chicken chow mein\"), scaled to this portion. Restaurants vary."},
   {"g": "Takeout", "est": true, "name": "Vegetable lo mein", "label": "2 cups", "cal": 329, "pro": 13.0, "fat": 6, "sod": 1170, "pot": 286, "tags": "chinese noodles noodle", "source": "USDA food list (\"Restaurant, Chinese, vegetable lo mein, without meat\"), scaled to this portion. Restaurants vary."},
   {"g": "Takeout", "est": true, "name": "Egg roll", "label": "1 roll", "cal": 222, "pro": 7.4, "fat": 11, "sod": 417, "pot": 147, "tags": "chinese spring roll", "source": "USDA food list (\"Restaurant, Chinese, egg rolls, assorted\"), scaled to this portion. Restaurants vary."},
-  {"g": "Takeout", "est": true, "name": "Chicken fried rice", "label": "2 cups", "cal": 571, "pro": 28.8, "fat": 10, "sod": 1102, "pot": 354, "tags": "chinese rice", "source": "Estimate built from USDA parts: 2 cups restaurant fried rice plus 2 oz chicken. Restaurants vary."},
+  {"g": "Takeout", "est": true, "name": "Chicken fried rice", "label": "2 cups", "cal": 571, "pro": 28.8, "fat": 10, "sod": 1102, "pot": 354, "tags": "chinese rice", "source": "Estimate built from USDA parts: 2 cups restaurant fried rice plus 57 g chicken. Restaurants vary."},
   {"g": "Takeout", "est": true, "name": "Chicken balls with sweet and sour sauce", "label": "6 balls with sauce", "cal": 520, "pro": 18, "tags": "chinese chicken sweet sour", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
   {"g": "Takeout", "est": true, "name": "Honey garlic spare ribs", "label": "1 order (about 8 small ribs)", "cal": 700, "pro": 35, "tags": "chinese pork ribs", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
   {"g": "Takeout", "est": true, "name": "Wonton soup", "label": "1 large bowl", "cal": 300, "pro": 18, "tags": "chinese soup dumpling", "source": "Claude's estimate for a typical takeout portion, from usual recipes (no single source). Restaurants vary a lot."},
@@ -1697,7 +1726,7 @@ function boostPicks(tg, t) {
 /* C1: quick boost is small real snacks, each worked out for a normal snack size from the USDA food list (Standard Reference, Release 28).
    Picked to be gentle with an ileostomy and during chemo: low in fibre, soft, mild, no whole nuts, seeds or skins (UCLH ileostomy diet leaflet).
    Numbers were added up once from the USDA list by Claude; the "src" of each part is the USDA name. */
-const SNACKS = [{"id":"yog","name":"Greek yogurt with protein powder","how":"Stir ¼ scoop protein powder into ½ cup Greek yogurt.","parts":[{"name":"Greek yogurt, plain 2%","portion":"½ cup","cal":82.5,"pro":11.2,"fat":2.2,"sod":38.4,"pot":159.3,"mg":12.4,"src":"Yogurt, Greek, plain, lowfat"},{"name":"Protein powder (whey)","portion":"¼ scoop","cal":28.2,"pro":6.3,"fat":0.1,"sod":12.5,"pot":40.0,"mg":15.6,"src":"Beverages, Protein powder whey based"}]},{"id":"tuna","name":"Tuna and mayo on crackers","how":"Mix ½ can tuna with 1 tbsp mayo. Spread on 6 soda crackers.","parts":[{"name":"Tuna, canned in water","portion":"½ can (2 oz)","cal":49.0,"pro":11.1,"fat":0.5,"sod":140.8,"pot":102.0,"mg":13.1,"src":"Fish, tuna, light, canned in water, drained solids"},{"name":"Mayonnaise","portion":"1 tbsp","cal":93.8,"pro":0.1,"fat":10.3,"sod":87.6,"pot":2.8,"mg":0.1,"src":"Salad dressing, mayonnaise, regular"},{"name":"Soda crackers","portion":"6 crackers","cal":74.8,"pro":1.7,"fat":1.5,"sod":168.4,"pot":27.2,"mg":4.1,"src":"Crackers, saltines (includes oyster, soda, soup)"}]},{"id":"crk","name":"Soda crackers and cheddar","how":"6 soda crackers with 1 oz cheddar (a piece about the size of your thumb).","parts":[{"name":"Soda crackers","portion":"6 crackers","cal":74.8,"pro":1.7,"fat":1.5,"sod":168.4,"pot":27.2,"mg":4.1,"src":"Crackers, saltines (includes oyster, soda, soup)"},{"name":"Cheddar","portion":"1 oz","cal":113.1,"pro":6.4,"fat":9.3,"sod":182.8,"pot":21.3,"mg":7.6,"src":"Cheese, cheddar"}]},{"id":"cot","name":"Cottage cheese and peaches","how":"½ cup cottage cheese with ½ cup canned peaches.","parts":[{"name":"Cottage cheese","portion":"½ cup","cal":102.9,"pro":11.7,"fat":4.5,"sod":382.2,"pot":109.2,"mg":8.4,"src":"Cheese, cottage, creamed, large or small curd"},{"name":"Canned peaches","portion":"½ cup","cal":67.5,"pro":0.6,"fat":0.0,"sod":6.2,"pot":121.2,"mg":6.2,"src":"Peaches, canned, light syrup pack, solids and liquids"}]},{"id":"pbt","name":"Toast with peanut butter","how":"1 slice white toast with 1 tbsp smooth peanut butter.","parts":[{"name":"White toast","portion":"1 slice","cal":72.5,"pro":2.2,"fat":1.0,"sod":134.2,"pot":32.8,"mg":6.5,"src":"Bread, white, commercially prepared, toasted"},{"name":"Smooth peanut butter","portion":"1 tbsp","cal":95.7,"pro":3.6,"fat":8.2,"sod":68.2,"pot":89.3,"mg":26.9,"src":"Peanut butter, smooth style, with salt"}]},{"id":"pbb","name":"Banana with peanut butter","how":"1 small banana with 1 tbsp smooth peanut butter.","parts":[{"name":"Banana","portion":"1 small","cal":89.9,"pro":1.1,"fat":0.3,"sod":1.0,"pot":361.6,"mg":27.3,"src":"Bananas, raw"},{"name":"Smooth peanut butter","portion":"1 tbsp","cal":95.7,"pro":3.6,"fat":8.2,"sod":68.2,"pot":89.3,"mg":26.9,"src":"Peanut butter, smooth style, with salt"}]},{"id":"egg","name":"Egg and buttered toast","how":"1 hard-boiled egg and 1 slice white toast with 1 tsp butter.","parts":[{"name":"Hard-boiled egg","portion":"1 large","cal":77.5,"pro":6.3,"fat":5.3,"sod":62.0,"pot":63.0,"mg":5.0,"src":"Egg, whole, cooked, hard-boiled"},{"name":"White toast","portion":"1 slice","cal":72.5,"pro":2.2,"fat":1.0,"sod":134.2,"pot":32.8,"mg":6.5,"src":"Bread, white, commercially prepared, toasted"},{"name":"Butter","portion":"1 tsp","cal":33.7,"pro":0.0,"fat":3.8,"sod":30.2,"pot":1.1,"mg":0.1,"src":"Butter, salted"}]},{"id":"cmk","name":"Glass of chocolate milk","how":"1 cup (250 ml) of chocolate milk.","parts":[{"name":"Chocolate milk, 2%","portion":"1 cup","cal":190.0,"pro":7.5,"fat":4.8,"sod":165.0,"pot":422.5,"mg":35.0,"src":"Milk, chocolate, fluid, commercial, reduced fat, with added vitamin A and vitamin D"}]},{"id":"bag","name":"Half a bagel with cream cheese","how":"½ plain bagel, toasted, with 1 tbsp cream cheese.","parts":[{"name":"Plain bagel, toasted","portion":"½ bagel","cal":143.5,"pro":5.6,"fat":0.7,"sod":228.5,"pot":58.0,"mg":12.0,"src":"Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame), toasted"},{"name":"Cream cheese","portion":"1 tbsp","cal":50.8,"pro":0.9,"fat":5.0,"sod":45.5,"pot":19.1,"mg":1.3,"src":"Cheese, cream"}]},{"id":"qsd","name":"Warm cheese quesadilla","how":"Sprinkle 1 oz grated cheddar on half a small flour tortilla, fold, and microwave about 30 seconds until the cheese melts.","parts":[{"name":"Flour tortilla","portion":"1 small (6 inch)","cal":145.5,"pro":3.9,"fat":3.7,"sod":363.6,"pot":65.2,"mg":10.3,"src":"Tortillas, ready-to-bake or -fry, flour, shelf stable"},{"name":"Cheddar","portion":"1 oz","cal":113.1,"pro":6.4,"fat":9.3,"sod":182.8,"pot":21.3,"mg":7.6,"src":"Cheese, cheddar"}]},{"id":"shk","name":"Protein shake with milk","how":"Shake 1 scoop protein powder into 1 cup of 2% milk.","parts":[{"name":"Protein powder (whey)","portion":"1 scoop","cal":112.6,"pro":25.0,"fat":0.5,"sod":49.9,"pot":160.0,"mg":62.4,"src":"Beverages, Protein powder whey based"},{"name":"Milk, 2%","portion":"1 cup","cal":122.0,"pro":8.1,"fat":4.8,"sod":114.7,"pot":341.6,"mg":26.8,"src":"Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D"}]}];
+const SNACKS = [{"id":"yog","name":"Greek yogurt with protein powder","how":"Stir ¼ scoop protein powder into ½ cup Greek yogurt.","parts":[{"name":"Greek yogurt, plain 2%","portion":"½ cup","cal":82.5,"pro":11.2,"fat":2.2,"sod":38.4,"pot":159.3,"mg":12.4,"src":"Yogurt, Greek, plain, lowfat"},{"name":"Protein powder (whey)","portion":"¼ scoop","cal":28.2,"pro":6.3,"fat":0.1,"sod":12.5,"pot":40.0,"mg":15.6,"src":"Beverages, Protein powder whey based"}]},{"id":"tuna","name":"Tuna and mayo on crackers","how":"Mix ½ can tuna with 1 tbsp mayo. Spread on 6 soda crackers.","parts":[{"name":"Tuna, canned in water","portion":"½ can (57 g)","cal":49.0,"pro":11.1,"fat":0.5,"sod":140.8,"pot":102.0,"mg":13.1,"src":"Fish, tuna, light, canned in water, drained solids"},{"name":"Mayonnaise","portion":"1 tbsp","cal":93.8,"pro":0.1,"fat":10.3,"sod":87.6,"pot":2.8,"mg":0.1,"src":"Salad dressing, mayonnaise, regular"},{"name":"Soda crackers","portion":"6 crackers","cal":74.8,"pro":1.7,"fat":1.5,"sod":168.4,"pot":27.2,"mg":4.1,"src":"Crackers, saltines (includes oyster, soda, soup)"}]},{"id":"crk","name":"Soda crackers and cheddar","how":"6 soda crackers with a thumb-size piece of cheddar (28 g).","parts":[{"name":"Soda crackers","portion":"6 crackers","cal":74.8,"pro":1.7,"fat":1.5,"sod":168.4,"pot":27.2,"mg":4.1,"src":"Crackers, saltines (includes oyster, soda, soup)"},{"name":"Cheddar","portion":"1 thumb-size piece (28 g)","cal":113.1,"pro":6.4,"fat":9.3,"sod":182.8,"pot":21.3,"mg":7.6,"src":"Cheese, cheddar"}]},{"id":"cot","name":"Cottage cheese and peaches","how":"½ cup cottage cheese with ½ cup canned peaches.","parts":[{"name":"Cottage cheese","portion":"½ cup","cal":102.9,"pro":11.7,"fat":4.5,"sod":382.2,"pot":109.2,"mg":8.4,"src":"Cheese, cottage, creamed, large or small curd"},{"name":"Canned peaches","portion":"½ cup","cal":67.5,"pro":0.6,"fat":0.0,"sod":6.2,"pot":121.2,"mg":6.2,"src":"Peaches, canned, light syrup pack, solids and liquids"}]},{"id":"pbt","name":"Toast with peanut butter","how":"1 slice white toast with 1 tbsp smooth peanut butter.","parts":[{"name":"White toast","portion":"1 slice","cal":72.5,"pro":2.2,"fat":1.0,"sod":134.2,"pot":32.8,"mg":6.5,"src":"Bread, white, commercially prepared, toasted"},{"name":"Smooth peanut butter","portion":"1 tbsp","cal":95.7,"pro":3.6,"fat":8.2,"sod":68.2,"pot":89.3,"mg":26.9,"src":"Peanut butter, smooth style, with salt"}]},{"id":"pbb","name":"Banana with peanut butter","how":"1 small banana with 1 tbsp smooth peanut butter.","parts":[{"name":"Banana","portion":"1 small","cal":89.9,"pro":1.1,"fat":0.3,"sod":1.0,"pot":361.6,"mg":27.3,"src":"Bananas, raw"},{"name":"Smooth peanut butter","portion":"1 tbsp","cal":95.7,"pro":3.6,"fat":8.2,"sod":68.2,"pot":89.3,"mg":26.9,"src":"Peanut butter, smooth style, with salt"}]},{"id":"egg","name":"Egg and buttered toast","how":"1 hard-boiled egg and 1 slice white toast with 1 tsp butter.","parts":[{"name":"Hard-boiled egg","portion":"1 large","cal":77.5,"pro":6.3,"fat":5.3,"sod":62.0,"pot":63.0,"mg":5.0,"src":"Egg, whole, cooked, hard-boiled"},{"name":"White toast","portion":"1 slice","cal":72.5,"pro":2.2,"fat":1.0,"sod":134.2,"pot":32.8,"mg":6.5,"src":"Bread, white, commercially prepared, toasted"},{"name":"Butter","portion":"1 tsp","cal":33.7,"pro":0.0,"fat":3.8,"sod":30.2,"pot":1.1,"mg":0.1,"src":"Butter, salted"}]},{"id":"cmk","name":"Glass of chocolate milk","how":"1 cup (250 ml) of chocolate milk.","parts":[{"name":"Chocolate milk, 2%","portion":"1 cup","cal":190.0,"pro":7.5,"fat":4.8,"sod":165.0,"pot":422.5,"mg":35.0,"src":"Milk, chocolate, fluid, commercial, reduced fat, with added vitamin A and vitamin D"}]},{"id":"bag","name":"Half a bagel with cream cheese","how":"½ plain bagel, toasted, with 1 tbsp cream cheese.","parts":[{"name":"Plain bagel, toasted","portion":"½ bagel","cal":143.5,"pro":5.6,"fat":0.7,"sod":228.5,"pot":58.0,"mg":12.0,"src":"Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame), toasted"},{"name":"Cream cheese","portion":"1 tbsp","cal":50.8,"pro":0.9,"fat":5.0,"sod":45.5,"pot":19.1,"mg":1.3,"src":"Cheese, cream"}]},{"id":"qsd","name":"Warm cheese quesadilla","how":"Sprinkle ¼ cup grated cheddar (28 g) on half a small flour tortilla, fold, and microwave about 30 seconds until the cheese melts.","parts":[{"name":"Flour tortilla","portion":"1 small (6 inch)","cal":145.5,"pro":3.9,"fat":3.7,"sod":363.6,"pot":65.2,"mg":10.3,"src":"Tortillas, ready-to-bake or -fry, flour, shelf stable"},{"name":"Cheddar","portion":"1 thumb-size piece (28 g)","cal":113.1,"pro":6.4,"fat":9.3,"sod":182.8,"pot":21.3,"mg":7.6,"src":"Cheese, cheddar"}]},{"id":"shk","name":"Protein shake with milk","how":"Shake 1 scoop protein powder into 1 cup of 2% milk.","parts":[{"name":"Protein powder (whey)","portion":"1 scoop","cal":112.6,"pro":25.0,"fat":0.5,"sod":49.9,"pot":160.0,"mg":62.4,"src":"Beverages, Protein powder whey based"},{"name":"Milk, 2%","portion":"1 cup","cal":122.0,"pro":8.1,"fat":4.8,"sod":114.7,"pot":341.6,"mg":26.8,"src":"Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D"}]}];
 function snackList() {
   const L = SNACKS.map(x => ({ ...x, cal: x.parts.reduce((a, p) => a + p.cal, 0), pro: x.parts.reduce((a, p) => a + p.pro, 0), fat: x.parts.reduce((a, p) => a + (p.fat || 0), 0), sod: x.parts.reduce((a, p) => a + (p.sod || 0), 0), pot: x.parts.reduce((a, p) => a + (p.pot || 0), 0), mg: x.parts.reduce((a, p) => a + (p.mg || 0), 0) }));
   // energy balls only when the person has their own on the menu, using their numbers
@@ -1928,26 +1957,26 @@ const BUILDERS = {
     extras: ['own:PC lactose-free Greek yogurt', ['Yogurt, Greek, plain, lowfat', '⅓ cup', 76], 'own:Kirkland almond butter', 'own:Maple syrup', ['Syrups, maple', '1 tbsp', 20], ['Cereals, oats, regular and quick, not fortified, dry', '¼ cup dry oats', 20], ['Peanut butter, smooth style, with salt', '1 tbsp', 16]] } },
   pasta: { name: 'Pasta bowl', what: 'bowl', slots: [['base', 'Pasta'], ['protein', 'Protein'], ['sauce', 'Sauce'], ['veg', 'Veg'], ['extras', 'On top']], defaults: {
     base: [['Pasta, cooked, enriched, with added salt', '1 cup cooked', 124]],
-    protein: [['Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned', '3 oz', 85], ['Meatballs, frozen, Italian style', '3 meatballs', 56], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Ground turkey, cooked', '3 oz', 85]],
+    protein: [['Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned', '85 g', 85], ['Meatballs, frozen, Italian style', '3 meatballs', 56], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '85 g', 85], ['Ground turkey, cooked', '85 g', 85]],
     sauce: [['Sauce, pasta, spaghetti/marinara, ready-to-serve', '½ cup', 132], ['Sauce, pesto, ready-to-serve, refrigerated', '2 tbsp', 32], ['Sauce, cheese, ready-to-serve', '¼ cup', 63]],
     veg: [['Spinach, raw', '1 cup', 30], ['Broccoli, cooked, boiled, drained, without salt', '½ cup', 78], ['Mushrooms, white, raw', '½ cup', 35], ['Peppers, sweet, red, raw', '½ cup', 75]],
     extras: [['Cheese, parmesan, grated', '1 tbsp', 5], 'own:Shredded cheese', ['Oil, olive, salad or cooking', '1 tsp', 4.5]] } },
   rice: { name: 'Rice bowl', what: 'bowl', slots: [['base', 'Rice'], ['protein', 'Protein'], ['veg', 'Veg'], ['extras', 'Sauce and toppings']], defaults: {
     base: [['Rice, white, long-grain, regular, cooked, enriched, with salt', '1 cup', 158], ['Rice, brown, long-grain, cooked', '1 cup', 202]],
-    protein: [['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned', '3 oz', 85], ['Fish, salmon, Atlantic, farmed, cooked, dry heat', '3 oz', 85], ['Tofu, firm, prepared with calcium sulfate and magnesium chloride (nigari)', '½ cup', 126], ['Egg, whole, cooked, scrambled', '1 egg', 61]],
+    protein: [['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '85 g', 85], ['Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned', '85 g', 85], ['Fish, salmon, Atlantic, farmed, cooked, dry heat', '85 g', 85], ['Tofu, firm, prepared with calcium sulfate and magnesium chloride (nigari)', '½ cup', 126], ['Egg, whole, cooked, scrambled', '1 egg', 61]],
     veg: [['Broccoli, cooked, boiled, drained, without salt', '½ cup', 78], ['Peppers, sweet, red, raw', '½ cup', 75], ['Edamame, frozen, prepared', '½ cup', 78], ['Corn, sweet, yellow, frozen, kernels cut off cob, boiled, drained, without salt', '½ cup', 82]],
     extras: [['Soy sauce made from soy and wheat (shoyu)', '1 tbsp', 16], ['Sauce, teriyaki, ready-to-serve', '1 tbsp', 18], ['Sauce, salsa, ready-to-serve', '2 tbsp', 36], ['Avocados, raw, all commercial varieties', '¼ avocado', 50], 'own:Shredded cheese'] } },
   sandwich: { name: 'Sandwich or wrap', what: 'sandwich', slots: [['base', 'Bread'], ['protein', 'Filling'], ['veg', 'Veg'], ['extras', 'Spreads']], defaults: {
     base: [['Bread, whole-wheat, commercially prepared, toasted', '2 slices', 50], ['Bread, white, commercially prepared (includes soft bread crumbs)', '2 slices', 58], ['Tortillas, ready-to-bake or -fry, flour, refrigerated', '1 tortilla', 48], ['Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame)', '1 bagel', 99]],
-    protein: ['own:Deli ham', ['Ham, sliced, regular (approximately 11% fat)', '2 slices', 56], ['Turkey breast, sliced, prepackaged', '3 slices', 45], ['Fish, tuna salad', '½ cup', 103], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Cheese, cheddar, sharp, sliced', '1 slice', 21], ['Egg, whole, cooked, hard-boiled', '1 egg', 50]],
+    protein: ['own:Deli ham', ['Ham, sliced, regular (approximately 11% fat)', '2 slices', 56], ['Turkey breast, sliced, prepackaged', '3 slices', 45], ['Fish, tuna salad', '½ cup', 103], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '85 g', 85], ['Cheese, cheddar, sharp, sliced', '1 slice', 21], ['Egg, whole, cooked, hard-boiled', '1 egg', 50]],
     veg: [['Lettuce, iceberg (includes crisphead types), raw', '½ cup shredded', 36], ['Tomatoes, red, ripe, raw, year round average', '2 slices', 40], ['Cucumber, with peel, raw', '¼ cup slices', 26]],
     extras: ['own:Hellmann*', ['Salad dressing, mayonnaise, regular', '1 tbsp', 13.8], ['Butter, salted', '1 tsp', 4.7], 'own:Becel*', ['Mustard, prepared, yellow', '1 tsp', 5]] } },
   tacos: { name: 'Tacos', what: 'taco meal', slots: [['base', 'Shells'], ['protein', 'Filling'], ['extras', 'Toppings']], defaults: {
     base: [['Taco shells, baked', '2 hard shells', 26], ['Tortillas, ready-to-bake or -fry, flour, refrigerated', '2 soft tortillas', 96]],
-    protein: [['Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned', '3 oz', 85], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Refried beans, canned, traditional style (includes USDA commodity)', '½ cup', 119]],
+    protein: [['Beef, ground, 85% lean meat / 15% fat, crumbles, cooked, pan-browned', '85 g', 85], ['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '85 g', 85], ['Refried beans, canned, traditional style (includes USDA commodity)', '½ cup', 119]],
     extras: ['own:Shredded cheese', ['Sauce, salsa, ready-to-serve', '2 tbsp', 36], ['Cream, sour, cultured', '2 tbsp', 24], 'own:Greek yogurt (as a topping)', 'own:Guacamole', ['Lettuce, iceberg (includes crisphead types), raw', '½ cup shredded', 36], ['Tomatoes, red, ripe, raw, year round average', '¼ cup chopped', 45]] } },
   plate: { name: 'Plate', what: 'plate', hint: 'A main, a side and a veg, like chicken, mashed potatoes and broccoli.', slots: [['protein', 'Main'], ['base', 'Side'], ['veg', 'Veg'], ['extras', 'Extras']], defaults: {
-    protein: [['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '1 piece (4 oz)', 113], ['Pork, fresh, loin, center loin (chops), bone-in, separable lean only, cooked, broiled', '1 chop', 146], ['Fish, salmon, Atlantic, farmed, cooked, dry heat', '1 fillet piece (4 oz)', 113], ['Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, choice, cooked, broiled', '4 oz', 113], ['Beef, ground, 85% lean meat / 15% fat, patty, cooked, broiled', '1 patty', 77]],
+    protein: [['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '1 piece (113 g)', 113], ['Pork, fresh, loin, center loin (chops), bone-in, separable lean only, cooked, broiled', '1 chop', 146], ['Fish, salmon, Atlantic, farmed, cooked, dry heat', '1 fillet piece (113 g)', 113], ['Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, choice, cooked, broiled', '113 g', 113], ['Beef, ground, 85% lean meat / 15% fat, patty, cooked, broiled', '1 patty', 77]],
     base: [['Potatoes, mashed, home-prepared, whole milk and margarine added', '½ cup', 105], ['Potatoes, baked, flesh and skin, without salt', '1 medium', 173], ['Rice, white, long-grain, regular, cooked, enriched, with salt', '½ cup', 79], ['Pasta, cooked, enriched, with added salt', '½ cup', 62], ['Rolls, hamburger or hotdog, plain', '1 roll', 44]],
     veg: [['Broccoli, cooked, boiled, drained, without salt', '½ cup', 78], ['Carrots, cooked, boiled, drained, without salt', '½ cup', 78], ['Peas, green, frozen, cooked, boiled, drained, without salt', '½ cup', 80], ['Corn, sweet, yellow, frozen, kernels cut off cob, boiled, drained, without salt', '½ cup', 82], ['Beans, snap, green, cooked, boiled, drained, without salt', '½ cup', 62]],
     extras: [['Gravy, meat or poultry, low sodium, prepared', '¼ cup', 59], ['Butter, salted', '1 tsp', 4.7], 'own:Becel*', ['Sauce, barbecue', '1 tbsp', 17]] } },
@@ -1960,7 +1989,7 @@ const BUILDERS = {
     extras: [['Cereals ready-to-eat, granola, homemade', '¼ cup granola', 30], ['Honey', '1 tsp', 7], 'own:Maple syrup', ['Seeds, chia seeds, dried', '1 tbsp', 12], 'own:Kirkland almond butter', 'own:Good Protein*'] } },
   salad: { name: 'Salad', what: 'salad', hint: 'Greens, something for protein, veg, then dressing and toppings.', slots: [['base', 'Greens'], ['protein', 'Protein'], ['veg', 'Veg'], ['extras', 'Dressing and toppings']], defaults: {
     base: [['Lettuce, cos or romaine, raw', '2 cups', 94], ['Spinach, raw', '2 cups', 60]],
-    protein: [['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '3 oz', 85], ['Egg, whole, cooked, hard-boiled', '1 egg', 50], ['Fish, tuna, light, canned in water, drained solids', '3 oz drained (about ⅔ of a can)', 85], ['Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained, rinsed in tap water', '½ cup', 76], ['Cheese, feta', '1 oz', 28.4]],
+    protein: [['Chicken, broilers or fryers, breast, meat only, cooked, roasted', '85 g', 85], ['Egg, whole, cooked, hard-boiled', '1 egg', 50], ['Fish, tuna, light, canned in water, drained solids', '85 g drained (about ⅔ of a can)', 85], ['Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained, rinsed in tap water', '½ cup', 76], ['Cheese, feta', '28 g', 28.4]],
     veg: [['Tomatoes, red, ripe, raw, year round average', '½ cup cherry tomatoes', 75], ['Cucumber, with peel, raw', '½ cup slices', 52], ['Peppers, sweet, red, raw', '¼ cup', 37], ['Avocados, raw, all commercial varieties', '¼ avocado', 50]],
     extras: [['Salad dressing, ranch dressing, regular', '2 tbsp', 30], ['Salad dressing, italian dressing, commercial, regular', '2 tbsp', 29.4], ['Oil, olive, salad or cooking', '1 tbsp', 13.5], ['Croutons, plain', '½ cup', 15], ['Cheese, parmesan, grated', '1 tbsp', 5], ['Seeds, sunflower seed kernels, dry roasted, with salt added', '1 tbsp', 8]] } },
   eggs: { name: 'Eggs', what: 'plate', hint: 'How the eggs were cooked, then anything with them.', slots: [['base', 'Eggs'], ['protein', 'On the side'], ['veg', 'Veg'], ['extras', 'Toast and extras']], defaults: {
@@ -2037,9 +2066,15 @@ function buildSheet(bid, eid, draft) {
   if (kept) draft = kept;
   const parts = draft ? draft.parts : e ? e.parts.map(p => ({ ...p })) : keepLast ? lastParts() : [];
   const time = draft ? draft.time : e ? e.time : defTime();
-  const st = { parts, time, name: draft ? draft.name : '', batch: !!(draft && draft.batch), share: draft && draft.share != null ? draft.share : 0.5, keepDays: draft && draft.keepDays != null ? draft.keepDays : bid === 'smoothie' ? 1 : 3, regular: !!(draft && draft.regular) };
+  const st = { parts, time, name: draft ? draft.name : '', batch: !!(draft && draft.batch), share: draft && draft.share != null ? draft.share : 0.5, keepDays: draft && draft.keepDays != null ? draft.keepDays : bid === 'smoothie' ? 1 : 3, regular: !!(draft && draft.regular), cups: draft && draft.cups != null ? draft.cups : null, nowCups: draft && draft.nowCups != null ? draft.nowCups : 1, askGlass: false };
+  // A1 (A, 2026-12-15): a smoothie batch is measured in cups. The app guesses how many cups it made from what went in; you check it against your jug
+  const inCups = bid === 'smoothie', batchCups = () => st.cups != null ? st.cups : estCups(st.parts);
+  const nowShare = () => st.nowCups === 'all' ? 1 : Math.min(1, (+st.nowCups || 0) / (batchCups() || 1));
+  if (inCups && st.batch) st.share = nowShare();
+  const nowLbl = () => st.nowCups === 'all' ? 'all of it' : cupsWord(+st.nowCups);
   // B1: a batch made once and shared out over a day or two. You have a share now; the rest waits on the menu as leftovers
-  const SHARES = [['None yet', 0], ['¼', .25], ['⅓', 1 / 3], ['½', .5], ['¾', .75], ['All of it', 1]], shareLbl = () => (SHARES.find(x => Math.abs(x[1] - st.share) < .01) || SHARES[3])[0];
+  const SHARES = [['None yet', 0], ['¼', .25], ['⅓', 1 / 3], ['½', .5], ['¾', .75], ['All of it', 1]], shareLbl = () => inCups ? nowLbl() : (SHARES.find(x => Math.abs(x[1] - st.share) < .01) || SHARES[3])[0];
+  const CUPS_NOW = [['None yet', 0], ['½ cup', .5], ['1 cup', 1], ['1½ cups', 1.5], ['2 cups', 2]];
   // C1: how long the rest stays on the menu
   const KEEPS = [[0, 'Today only'], [1, 'Until tomorrow'], [2, '2 days'], [3, '3 days']];
   const inList = () => st.parts.length ? `<div class="slh">In it, tap an amount to change it</div><div class="inl">${st.parts.map((p, i) => `<div class="inr"><span>${esc(p.name)}</span><button class="chip amt" data-amt="${i}" aria-label="Change the amount of ${esc(p.name)}, now ${esc(shortAmt(p))}">${esc(shortAmt(p))} <span aria-hidden="true" style="display:inline;margin-left:4px">✎</span></button></div>`).join('')}</div>` : '';
@@ -2050,10 +2085,15 @@ function buildSheet(bid, eid, draft) {
       return `<button class="chip" data-k="${esc(k)}" data-slot="${slot}" aria-pressed="${!!p}">${esc(slotLabel(k))}${p ? `<small> · ${esc(shortAmt(p))}</small>` : ''}</button>`; }).join('')}
       <button class="chip add" data-other="${slot}">+ Other</button></div>`; }).join('');
   const total = () => { const c = st.parts.reduce((a, p) => a + p.cal, 0), g = st.parts.reduce((a, p) => a + p.pro, 0), es = st.parts.some(p => p.est) ? ' <em class="e">estimate</em>' : '';
-    return st.batch && !e ? `Whole batch: ${fmt(c)} cal · ${fmt1(g)} g protein${es}<br>${st.share === 0 ? 'Nothing added to today yet. It all goes on your menu.' : `You're having ${shareLbl() === 'All of it' ? 'all of it' : shareLbl()}: <b>${fmt(c * st.share)} cal · ${fmt1(g * st.share)} g protein</b>`}` : `This ${B.what}: <b>${fmt(c)} cal · ${fmt1(g)} g protein</b>${es}`; };
+    return st.batch && !e ? `Whole batch: ${inCups ? `about ${cupsWord(batchCups())} · ` : ''}${fmt(c)} cal · ${fmt1(g)} g protein${es}<br>${st.share === 0 ? 'Nothing added to today yet. It all goes on your menu.' : `You're having ${shareLbl() === 'All of it' ? 'all of it' : inCups ? nowLbl() : shareLbl() + ' of it'}: <b>${fmt(c * st.share)} cal · ${fmt1(g * st.share)} g protein</b>`}` : `This ${B.what}: <b>${fmt(c)} cal · ${fmt1(g)} g protein</b>${es}`; };
   const okLabel = () => e ? 'Save changes' : st.batch && st.share === 0 ? 'Put the batch on my menu' : st.batch && st.share < 1 ? `Add ${shareLbl()} to ${day === todayStr() ? 'today' : esc(shortDate(day))}, keep the rest` : 'Add to ' + (day === todayStr() ? 'today' : esc(shortDate(day)));
+  const cupsBox = () => `<label class="f">How much it made</label><div class="cupset"><button class="chip" data-cu="-1" aria-label="A quarter cup less">−</button><b>about ${cupsWord(batchCups())}</b><button class="chip" data-cu="1" aria-label="A quarter cup more">+</button></div>
+    <p class="note" style="margin:4px 2px 0">${st.cups == null ? (st.parts.length ? 'My guess from what went in. Check the marks on your blender jug, and use − or + to match.' : 'Tick what went in, then check the marks on your jug.') : 'Set from your jug.'}</p>`;
+  const nowBox = () => { const g = S.myGlass, L = CUPS_NOW.filter(([, v]) => !v || v < batchCups() - 0.01);
+    return `<div class="chips" id="smsh">${L.map(([l, v]) => `<button class="chip" data-nc="${v}" aria-pressed="${st.nowCups !== 'all' && Math.abs(v - st.nowCups) < .01}">${l}${g && Math.abs(g - v) < .01 ? ' <small>my glass</small>' : ''}</button>`).join('')}${g && !CUPS_NOW.some(([, v]) => Math.abs(v - g) < .01) && g < batchCups() ? `<button class="chip" data-nc="${g}" aria-pressed="${Math.abs(g - st.nowCups) < .01}">My glass <small>${cupsWord(g)}</small></button>` : ''}<button class="chip" data-nc="all" aria-pressed="${st.nowCups === 'all'}">All of it</button></div>
+    ${glassSetter(st.askGlass)}`; };
   const batchBox = () => e ? '' : `<label class="f">Who's it for?</label><div class="seg" id="smbt"><button data-bt="0" aria-pressed="${!st.batch}">Just me, now</button><button data-bt="1" aria-pressed="${st.batch}">A batch</button></div>
-    ${st.batch ? `<p class="note" style="margin:4px 2px 0">Add the amounts for the whole batch below.</p><label class="f">How much are you having now?</label><div class="chips" id="smsh">${SHARES.map(([l, v]) => `<button class="chip" data-sh="${v}" aria-pressed="${Math.abs(v - st.share) < .01}">${l}</button>`).join('')}</div>
+    ${st.batch ? `<p class="note" style="margin:4px 2px 0">Add the amounts for the whole batch below.</p>${inCups ? cupsBox() : ''}<label class="f">How much are you having now?</label>${inCups ? nowBox() : `<div class="chips" id="smsh">${SHARES.map(([l, v]) => `<button class="chip" data-sh="${v}" aria-pressed="${Math.abs(v - st.share) < .01}">${l}</button>`).join('')}</div>`}
     ${st.share < 1 ? `<label class="f">Keep the rest on my menu</label><div class="chips" id="smkp">${KEEPS.map(([v, l]) => `<button class="chip" data-kp="${v}" aria-pressed="${st.keepDays === v}">${l}</button>`).join('')}</div><p class="note" style="margin:4px 2px 0">Tap it on your menu when you have more. It leaves on its own after that.</p>` : ''}
     <button class="chip" id="smreg" aria-pressed="${st.regular}" style="margin-top:10px">${st.regular ? '✓ ' : ''}I make this often: keep the recipe on my menu</button>` : ''}`;
   openSheet(`<h2>${esc(B.name)}</h2><p class="sub">${B.hint ? esc(B.hint) + ' ' : ''}Tap to add or take out. Tap a ticked one to change how much. ${e ? '' : keepLast && sm.last ? 'It starts with what you had last time.' : ''}</p>
@@ -2066,10 +2106,14 @@ function buildSheet(bid, eid, draft) {
     <label class="f" for="smname">${st.batch ? 'Give the batch a name (optional)' : 'Keep it on my menu? Give it a name (optional)'}</label><input class="in" id="smname" placeholder="${bid === 'smoothie' ? 'e.g. Berry smoothie' : 'e.g. Bagel sandwich'}" maxlength="60" value="${esc(st.name || '')}">
     <button class="go alt" id="savecombo" ${st.batch && !e ? 'hidden' : ''}>${e ? 'Save and keep on my menu' : 'Add and keep on my menu'}</button><p class="note" style="margin:4px 0 0">It goes in Meals on your menu, so next time it's one tap.</p>
     ${e ? `<div class="center"><button class="lk red" id="del">Remove from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>` : ''}`, sh => {
-    const keepDraft = () => { if (e) return; S.bDraft = { bid, parts: st.parts, time: st.time, name: st.name, batch: st.batch, share: st.share, keepDays: st.keepDays, regular: st.regular }; save(); }; keepDraft();
-    const redraw = () => { $('#smb', sh).innerHTML = draw(); $('#smin', sh).innerHTML = inList(); $('#smbx', sh).innerHTML = batchBox(); $('#smt', sh).innerHTML = total(); $('#ok', sh).textContent = okLabel(); const sc = $('#savecombo', sh); if (sc) sc.hidden = st.batch && !e; keepDraft(); };
+    const keepDraft = () => { if (e) return; S.bDraft = { bid, parts: st.parts, time: st.time, name: st.name, batch: st.batch, share: st.share, keepDays: st.keepDays, regular: st.regular, cups: st.cups, nowCups: st.nowCups }; save(); }; keepDraft();
+    const redraw = () => { if (inCups && st.batch) st.share = nowShare(); $('#smb', sh).innerHTML = draw(); $('#smin', sh).innerHTML = inList(); $('#smbx', sh).innerHTML = batchBox(); $('#smt', sh).innerHTML = total(); $('#ok', sh).textContent = okLabel(); const sc = $('#savecombo', sh); if (sc) sc.hidden = st.batch && !e; keepDraft(); };
     $('#smin', sh).onclick = ev => { const b = ev.target.closest('[data-amt]'); if (!b) return; st.time = $('#tm', sh).value || st.time; buildAmount(bid, eid, st, st.parts[+b.dataset.amt]); };
-    $('#smbx', sh).onclick = ev => { const t = ev.target.closest('[data-bt]'), h = ev.target.closest('[data-sh]'), kp = ev.target.closest('[data-kp]'); if (t) { st.batch = t.dataset.bt === '1'; redraw(); } if (h) { st.share = +h.dataset.sh; redraw(); } if (kp) { st.keepDays = +kp.dataset.kp; redraw(); } if (ev.target.closest('#smreg')) { st.regular = !st.regular; redraw(); } };
+    $('#smbx', sh).onclick = ev => { const t = ev.target.closest('[data-bt]'), h = ev.target.closest('[data-sh]'), kp = ev.target.closest('[data-kp]'); const cu = ev.target.closest('[data-cu]'), nc = ev.target.closest('[data-nc]');
+      if (cu) { st.cups = Math.max(0.5, Math.round((batchCups() + 0.25 * +cu.dataset.cu) * 4) / 4); if (inCups) st.share = nowShare(); redraw(); return; }
+      if (nc) { st.nowCups = nc.dataset.nc === 'all' ? 'all' : +nc.dataset.nc; st.share = nowShare(); redraw(); return; }
+      if (glassClick(ev, () => { st.askGlass = !st.askGlass; redraw(); }, v => { st.askGlass = false; st.nowCups = v; st.share = nowShare(); redraw(); })) return;
+      if (t) { st.batch = t.dataset.bt === '1'; if (inCups && st.batch) st.share = nowShare(); redraw(); } if (h) { st.share = +h.dataset.sh; redraw(); } if (kp) { st.keepDays = +kp.dataset.kp; redraw(); } if (ev.target.closest('#smreg')) { st.regular = !st.regular; redraw(); } };
     const fr = $('#smfresh', sh); if (fr) fr.onclick = sureFn(fr, () => { S.bDraft = null; save(); buildSheet(bid, eid); });
     $('#smname', sh).oninput = ev => { st.name = ev.target.value; keepDraft(); };
     const sl = $('#smlast', sh); if (sl) sl.onclick = () => { st.parts = lastParts(); sl.remove(); redraw(); };
@@ -2090,17 +2134,21 @@ function buildSheet(bid, eid, draft) {
       if (e) { e.parts = st.parts; e.time = t; save(); closeSheet(); render(); if (st.combo) saveBuildCombo(e, st.combo); else toast('Saved'); return; }
       // C1: a batch you make often keeps its recipe on the menu; tapping it opens this screen with the same amounts, set to A batch
       const reg = st.batch && st.regular ? saveBatchRecipe(bid, st) : null;
-      if (st.batch && st.share < 1) {
-        const k = st.share, lbl = shareLbl(), sc = p => { const q = { ...p, mult: p.mult * k, portion: `${lbl} of ${p.portion}`, cal: p.cal * k, pro: p.pro * k }; ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (p[n] != null) q[n] = p[n] * k; }); return q; };
-        const ne = { id: uid(), date: day, time: t, foodId: sf.id, kind: bid, name: st.name.trim() || B.name, portion: `${lbl} of the batch`, mult: 1, cal: 0, pro: 0, est: false, notes: [], parts: st.parts.map(sc) };
-        // one tap logs all that's left; smaller amounts sit under Change
-        const T = n => st.parts.reduce((a, p) => a + (p[n] || 0), 0), q = 1 - k, until = addDays(todayStr(), st.keepDays);
-        const lf = { id: uid(), name: `${st.name.trim() || B.name}, the rest of the batch`, group: 'Meals', usual: 'all that\'s left', cal: T('cal') * q, pro: T('pro') * q, est: st.parts.some(p => p.est), until,
-          portions: [{ name: 'half of what\'s left', mult: 0.5 }, { name: '¼ of the batch', mult: 0.25 / q }, { name: '⅓ of the batch', mult: (1 / 3) / q }].filter(p => p.mult < 1), source: `Your batch on ${longDate(day)}: ${st.parts.map(p => p.portion + ' ' + p.name).join(', ')}` };
-        ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (st.parts.some(p => p[n] != null)) lf[n] = T(n) * q; });
-        if (k > 0) S.log.push(ne); S.foods.push(lf); save(); closeSheet(); render();
-        const left = until === todayStr() ? 'for today' : `until ${shortDate(until)}`;
-        toast(`${k > 0 ? `Added ${lbl} of the batch. The rest is` : 'The batch is'} on your menu ${left}.${reg ? ` The recipe is saved as ${reg.name}.` : ''}`, () => { S.log = S.log.filter(x => x.id !== ne.id); S.foods = S.foods.filter(x => x.id !== lf.id); if (reg && reg.isNew) S.foods = S.foods.filter(x => x.id !== reg.id); save(); render(); });
+      if (st.batch) {
+        // B1 (A, 2026-12-15): the batch goes on the menu as one food holding the whole batch. Each glass is logged against it, so what's left
+        // is worked out from the glasses, and changing a glass later changes what's left. Nothing is assumed: tapping it asks how much.
+        const k = st.share, T = n => st.parts.reduce((a, p) => a + (p[n] || 0), 0), until = addDays(todayStr(), st.keepDays), cups = inCups ? batchCups() : 0;
+        const nm = (st.name.trim() || B.name).slice(0, 60);
+        const lf = { id: uid(), batchLeft: true, bid, name: nm, group: 'Meals', usual: cups ? `${cupsWord(cups)} in the batch` : 'the whole batch', cal: T('cal'), pro: T('pro'), est: st.parts.some(p => p.est), until, made: day,
+          cups: cups || undefined, cupsSure: st.cups != null, parts: JSON.parse(JSON.stringify(st.parts)), portions: [],
+          source: `Your batch on ${longDate(day)}: ${st.parts.map(p => p.portion + ' ' + p.name).join(', ')}.${cups ? ` It made about ${cupsWord(cups)}${st.cups != null ? ', from your jug' : ', a guess from what went in'}.` : ''} Numbers are for the whole batch.` };
+        ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (st.parts.some(p => p[n] != null)) lf[n] = T(n); });
+        S.foods.push(lf);
+        let ne = null;
+        if (k > 0) { ne = makeEntry(lf, k, inCups ? (st.nowCups === 'all' ? `all of it (${cupsWord(cups)})` : cupsWord(+st.nowCups)) : k >= 1 ? 'all of the batch' : `${shareLbl()} of the batch`, day, t); if (inCups) { ne.cups = st.nowCups === 'all' ? cups : +st.nowCups; if (st.nowCups !== 'all') S.lastGlass = +st.nowCups; } S.log.push(ne); }
+        save(); closeSheet(); render();
+        const left = until === todayStr() ? 'for today' : `until ${shortDate(until)}`, all = k >= 0.999;
+        toast(`${k > 0 ? `Added ${inCups ? nowLbl() : shareLbl() + ' of the batch'}.` : ''}${all ? '' : ` ${k > 0 ? 'The rest is' : 'The batch is'} on your menu ${left}${cups ? `, ${cupsWord(cups * (1 - k))} left` : ''}.`}${reg ? ` The recipe is saved as ${reg.name}.` : ''}`.trim(), () => { if (ne) S.log = S.log.filter(x => x.id !== ne.id); S.foods = S.foods.filter(x => x.id !== lf.id); if (reg && reg.isNew) S.foods = S.foods.filter(x => x.id !== reg.id); save(); render(); }, ne ? () => glassSheet(lf.id, ne.id) : null, 'Change');
         return;
       }
       const ne = { id: uid(), date: day, time: t, foodId: sf.id, kind: bid, name: st.batch && st.name.trim() ? st.name.trim() : B.name, portion: st.batch ? 'all of the batch' : '1 ' + B.what, mult: 1, cal: 0, pro: 0, est: false, notes: [], parts: st.parts };
@@ -2116,7 +2164,7 @@ function saveBatchRecipe(bid, st) {
   const B = BUILDERS[bid], name = (st.name.trim() || `${B.name} batch`).slice(0, 60), T = n => st.parts.reduce((a, p) => a + (p[n] || 0), 0);
   let f = S.foods.find(x => x.batchOf && !x.removed && x.name.toLowerCase() === name.toLowerCase()), isNew = !f;
   if (!f) { f = { id: uid(), group: 'Meals', name }; S.foods.push(f); }
-  Object.assign(f, { usual: 'a batch: pick how much now', cal: T('cal'), pro: T('pro'), est: st.parts.some(p => p.est), portions: [], batchOf: { bid, parts: JSON.parse(JSON.stringify(st.parts)), share: st.share, keepDays: st.keepDays },
+  Object.assign(f, { usual: 'a batch: pick how much now', cal: T('cal'), pro: T('pro'), est: st.parts.some(p => p.est), portions: [], batchOf: { bid, cups: st.cups, nowCups: st.nowCups, parts: JSON.parse(JSON.stringify(st.parts)), share: st.share, keepDays: st.keepDays },
     source: `Your batch recipe: ${st.parts.map(p => p.portion + ' ' + p.name).join(', ')}. Numbers are for the whole batch.` });
   ['fat', 'sod', 'pot', 'mg'].forEach(n => { if (st.parts.some(p => p[n] != null)) f[n] = T(n); else delete f[n]; });
   return { id: f.id, name, isNew };
@@ -2265,7 +2313,7 @@ const VULG = { '.125': '⅛', '.25': '¼', '.33': '⅓', '.333': '⅓', '.5': '�
 const niceM = t => t.replace(/\bNLEA serving\b/i, 'label serving').replace(/^(\d*\.\d+)(?= )/, v => VULG[v.replace(/^0/, '')] || v).replace(/\btablespoons?\b/, 'tbsp').replace(/\bteaspoons?\b/, 'tsp');
 // cooked cuts of meat, poultry and fish start at 3 oz (a palm-size piece), not 1 oz or a cup of chopped meat
 const MEAT_PC = /^(beef|pork|lamb|veal|chicken|turkey|fish|game meat)\b/i, MEAT_NOT = /sausage|bacon|frank|bologna|salami|pepperoni|jerky|separable fat|giblets|liver|skin only|canned|sliced|patty|link|nuggets?|breaded|fried|patties|deli|luncheon|spread/i;
-const listMeasures = i => { const x = LIST.foods[i], m = (x[7] || []).filter(a => a[1] > 0).map(a => [niceM(a[0]), a[1]]); if (!m.length) return [['100 g', 100]];
+const listMeasures0 = i => { const x = LIST.foods[i], m = (x[7] || []).filter(a => a[1] > 0).map(a => [niceM(a[0]), a[1]]); if (!m.length) return [['100 g', 100]];
   if (MEAT_PC.test(x[0]) && /cooked|roasted|broiled|braised|grilled|baked|stewed|simmered/i.test(x[0]) && !MEAT_NOT.test(x[0])) { const t = m.find(a => /^3 oz/.test(a[0])); return t ? [t, ...m.filter(a => a !== t)] : [['3 oz', 85], ...m]; }
   const nm = x[0], firstOf = re => m.find(a => re.test(a[0])), lead = t => [t, ...m.filter(a => a !== t)];
   const eatOut = /fast food|restaurant/i.test(nm) || /^[A-Z'&. ]{4,},/.test(nm);
@@ -2288,6 +2336,16 @@ const listMeasures = i => { const x = LIST.foods[i], m = (x[7] || []).filter(a =
   if (dense && top[1] > 60) top = m.find(a => /^1 oz/.test(a[0]));
   if (top[1] > 400 && !eatOut) { const t = m.filter(a => a[1] <= 400 && !bad(a)).sort((a, b) => Math.abs(Math.log(a[1] / aim)) - Math.abs(Math.log(b[1] / aim)))[0]; if (t) top = t; else return [['3 oz', 85], ...m]; }
   return [top, ...m.filter(a => a !== top)]; };
+// C1 (2026-12-15): what people see. Ounces become grams or mL, "1 cup, melted" goes, and hard cheeses start at a thumb-size piece with slices and shredded
+// beside it (slice: USDA sharp cheddar, sliced, 21 g; ¼ cup shredded: USDA shredded cheddar, 1 cup 113 g; both rough for other cheeses)
+const HARD_CHEESE = /^cheese, (cheddar|colby|monterey|swiss|gouda|havarti|edam|provolone|mozzarella|muenster|gruyere|fontina|tilsit|caraway|brick|american)/i;
+const listMeasures = i => { const nm = LIST.foods[i][0]; let m = listMeasures0(i).map(([t, g]) => [ozFix(t), g]);
+  m = m.map(([t, g]) => [t.replace(/, \(/g, ' (').replace(/^(\d+) g$/, (x, n) => { if (HARD_CHEESE.test(nm)) return x; const c = m.find(a => /^1 cup\b/.test(a[0])); const r = c && +n / c[1], w = r && [[.25, '¼'], [1 / 3, '⅓'], [.5, '½'], [2 / 3, '⅔'], [.75, '¾']].find(([v]) => Math.abs(v - r) < 0.03); return w ? `${w[1]} cup (${n} g)` : x; }), g]);
+  if (m.length > 1) m = m.filter((a, k) => k === 0 || !/melted|yield from|\blb\b|^30 mL$/i.test(a[0]));
+  if (HARD_CHEESE.test(nm) && !/spread|sauce|food|product|substitute|low/i.test(nm)) {
+    const rest = m.filter(a => !/^28 g$/.test(a[0]) && !/^1 cup, diced|melted/i.test(a[0])), hasSlice = rest.some(a => /^1 slice/i.test(a[0])), hasShred = rest.some(a => /shredded/i.test(a[0]) && a[1] < 40);
+    m = [['1 thumb-size piece (28 g)', 28.4], ...(hasSlice ? [] : [['1 slice (21 g)', 21], ['2 slices (42 g)', 42]]), ...(hasShred ? [] : [['¼ cup shredded (28 g)', 28]]), ...rest]; }
+  const seen = new Set(); return m.filter(a => !seen.has(a[0]) && seen.add(a[0])); };
 const listUsual = i => { const m = listMeasures(i)[0]; return /^\d+ g$/.test(m[0]) ? m[0] : `${m[0]} (${fmt(m[1])} g)`; };
 const listNums = i => { const f = LIST.foods[i], g = listMeasures(i)[0][1]; return `${fmt(f[1] * g / 100)} cal · ${fmt1(f[2] * g / 100)} g`; };
 // a food picked from the list becomes one of your own foods ("had before"), so it's quicker next time
@@ -2316,7 +2374,8 @@ function toast(msg, undo, addTo, addLabel = '+ Add to it', more = []) {
 function quickLog(id, again) {
   const f = food(id); if (!f) return;
   if (isBuild(f.kind)) return buildSheet(f.kind);
-  if (f.batchOf && BUILDERS[f.batchOf.bid]) { const b = f.batchOf; return buildSheet(b.bid, null, { parts: JSON.parse(JSON.stringify(b.parts)), time: defTime(), name: f.name, batch: true, share: b.share, keepDays: b.keepDays, regular: false }); }
+  if (f.batchOf && BUILDERS[f.batchOf.bid]) { const b = f.batchOf; return buildSheet(b.bid, null, { parts: JSON.parse(JSON.stringify(b.parts)), time: defTime(), name: f.name, batch: true, share: b.share, keepDays: b.keepDays, regular: false, cups: b.cups != null ? b.cups : null, nowCups: b.nowCups != null ? b.nowCups : null }); }
+  if (isLeft(f)) return glassSheet(f.id);
   // the same food tapped again within 3 minutes: ask first, since a second tap is usually a slip
   if (again !== true && lastQuick && lastQuick.id === id && Date.now() - lastQuick.at < 3 * 60000 && S.log.some(x => x.id === lastQuick.eid && x.date === day)) {
     const was = lastQuick.eid; markAdded(id); document.querySelectorAll(`.tile[data-tap="${CSS.escape(id)}"]`).forEach(t => t.classList.add('got'));
@@ -2577,6 +2636,7 @@ function brandSheet(id, eid) {
 
 function logSheet(id, opts = {}) {
   const f = food(id); if (!f) return;
+  if (isLeft(f)) return glassSheet(f.id);
   if (isBuild(f.kind)) return buildSheet(f.kind);
   const st = { mult: 1, portion: f.usual || 'usual amount' }, notes = [], extras = [];
   const ucx = useCounts(), onMenu = !f.once && !f.removed, dayWord = day === todayStr() ? 'today' : esc(shortDate(day));
@@ -2620,8 +2680,90 @@ function logSheet(id, opts = {}) {
   });
 }
 
+/* ---------- B1 (A, 2026-12-15): a glass (or bowl) from a batch ---------- */
+const cupsWord = v => { const q = Math.round((+v || 0) * 4) / 4, w = Math.floor(q), fr = { 0: '', 0.25: '¼', 0.5: '½', 0.75: '¾' }[q - w], n = (w ? String(w) : '') + fr; return `${n || '0'} ${q > 0 && q <= 1 ? 'cup' : 'cups'}`; };
+// about how many cups a blended batch makes. A rough guess, so the person checks it against the jug: frozen fruit has air between the pieces,
+// leaves pack down, and a scoop of powder adds only a little. Liquids, yogurt and nut butters count as measured.
+function partCups(p) {
+  const f = food(p.foodId) || {}, nm = `${f.srcName || ''} ${f.name || p.name || ''}`.toLowerCase(); let t = String(p.portion || '').toLowerCase(), k = 1;
+  const x = t.match(/^([\d.½¼¾⅓⅔]+) × (.+)$/); if (x) { k = fracNum(x[1]) || 1; t = x[2]; }
+  let c = null; const u = unitOf(t);
+  if (u) c = u.unit === 'cup' ? u.q : u.unit === 'tbsp' ? u.q / 16 : u.unit === 'tsp' ? u.q / 48 : u.q * 0.15;
+  else { const ml = t.match(/(\d+)\s*ml\b/); if (ml) c = +ml[1] / 240; }
+  if (c == null && /banana/.test(nm)) c = (fracNum(t) || 1) * (/small/.test(t) ? 0.4 : /large/.test(t) ? 0.6 : 0.5);
+  if (c == null && /powder|whey|scoop/.test(nm + t)) c = 0.15 * (fracNum(t) || 1);
+  if (c == null && f.g > 0 && p.mult) c = f.g * p.mult / 240;
+  if (c == null) return 0;
+  if (/frozen/.test(nm + ' ' + t)) c *= 0.65;
+  if (/spinach|kale|lettuce|greens/.test(nm)) c *= 0.25;
+  return c * k;
+}
+const estCups = parts => { const v = parts.reduce((a, p) => a + partCups(p), 0); return v > 0 ? Math.max(0.5, Math.round(v * 4) / 4) : 0; };
+const batchTileSub = f => { const r = leftOf(f), until = f.until ? `, until ${shortDate(f.until)}` : '';
+  return f.cups ? `${cupsWord(r * f.cups)} left${until}` : r > 0.99 ? `the whole batch${until}` : `about ${Math.round(r * 100)}% left${until}`; };
+// "my glass": set once, then it's one of the amounts (portion words decided 2026-11-30)
+const glassSetter = open => `<button class="lk" data-glass="ask" style="min-height:36px;font-size:calc(var(--u)*13.5);padding:0 2px">${S.myGlass ? `My glass holds ${cupsWord(S.myGlass)}. Change` : 'How much does your usual glass hold?'}</button>
+  ${open ? `<div class="chips" style="margin-top:2px">${[0.75, 1, 1.25, 1.5, 2, 2.5].map(v => `<button class="chip" data-glass="${v}" aria-pressed="${S.myGlass === v}">${cupsWord(v)}</button>`).join('')}</div><p class="note" style="margin:2px 2px 0">Pour water into it once and tip it into a measuring cup. Saved for next time.</p>` : ''}`;
+const glassClick = (ev, toggle, pick) => { const b = ev.target.closest('[data-glass]'); if (!b) return false; if (b.dataset.glass === 'ask') toggle(); else { S.myGlass = +b.dataset.glass; save(); pick(S.myGlass); } return true; };
+function glassSheet(fid, eid) {
+  const f = food(fid); if (!f) return; const e = eid ? S.log.find(x => x.id === eid) : null;
+  const avail = () => leftOf(f) + (e ? e.mult : 0), cups = f.cups || 0, isToday = (e ? e.date : day) === todayStr();
+  const st = { mult: e ? e.mult : 0, cupsHad: e && e.cups != null ? e.cups : null, ask: false, time: e ? e.time : defTime() }, notes = e ? [...(e.notes || [])] : [];
+  const opts = () => { const A = avail();
+    if (cups) { const L = [0.5, 1, 1.5, 2], g = S.myGlass, o = L.filter(c => c / cups < A - 0.01).map(c => [cupsWord(c) + (g && Math.abs(g - c) < .01 ? ' · my glass' : ''), c / cups, c]);
+      if (g && !L.some(c => Math.abs(g - c) < .01) && g / cups < A - 0.01) o.push([`My glass · ${cupsWord(g)}`, g / cups, g]);
+      return [...o.sort((a, b) => a[1] - b[1]), [`All that's left · ${cupsWord(A * cups)}`, A, A * cups, 1]]; }
+    const old = !f.batchLeft, base = old ? 1 : 1; // older leftovers count from what was left when they were made
+    const o = old ? [['Half of what\'s left', A / 2], ...(f.portions || []).filter(p => !/what's left/.test(p.name) && p.mult < A - 0.01).map(p => [p.name, p.mult])]
+      : [['¼ of the batch', .25 * base], ['⅓ of the batch', base / 3], ['½ of the batch', .5 * base]].filter(x => x[1] < A - 0.01);
+    return [...o, ['All that\'s left', A, null, 1]]; };
+  // start on what this glass was, or your usual glass, or 1 cup
+  if (!e) { const O = opts(), want = cups ? (S.lastGlass || S.myGlass || 1) : null, hit = want ? O.find(o => o[2] != null && !o[3] && Math.abs(o[2] - want) < .01) : null;
+    const pick = hit || (cups ? O.find(o => !o[3] && Math.abs(o[2] - 1) < .01) : null) || O[0]; /* never assume the whole rest (A, 2026-12-15) */ st.mult = pick[1]; st.cupsHad = pick[2] != null ? pick[2] : null; st.lbl = pick[0]; }
+  const sumH = () => { const rest = Math.max(0, avail() - st.mult);
+    return `<b>${fmt(f.cal * st.mult)} cal · ${fmt1(f.pro * st.mult)} g protein</b>${f.est ? ' <em class="e">estimate</em>' : ''}<span>${cups && st.cupsHad != null ? cupsWord(st.cupsHad) : esc(st.lbl || '')}. Left after this: ${cups ? cupsWord(rest * cups) : rest < 0.02 ? 'none' : `about ${Math.round(rest * 100)}% of the batch`}</span>`; };
+  const chips = () => opts().map(([l, m, c, all], i) => `<button class="chip" data-gm="${i}" aria-pressed="${Math.abs(m - st.mult) < .005}">${esc(l)}</button>`).join('');
+  const made = f.made ? (f.made === todayStr() ? 'today' : shortDate(f.made)) : '';
+  openSheet(`<h2>${esc(f.name)}</h2><p class="sub">${e ? `${isToday ? 'Today' : esc(shortDate(e.date))} at ${time12(e.time)}. ` : ''}How much did you have?${made ? ` From the batch made ${esc(made)}${cups ? `, about ${cupsWord(cups)} in all` : ''}.` : ''}</p>
+    <div class="sum big" id="gsum">${sumH()}</div>
+    <div class="chips" id="gch">${chips()}</div>
+    ${cups ? `<div id="gset">${glassSetter(false)}</div>
+    <div class="two" style="margin-top:4px"><div><label class="f" for="gcx">Or type cups</label><input class="in" id="gcx" inputmode="decimal" placeholder="e.g. 0.75" style="max-width:140px"></div></div>` : ''}
+    ${optToggles([['tgt', timeLabel(st.time, !e && isToday && !logAt())], ['tgn', notes.length ? `Notes (${notes.length})` : '+ Note', notes.length]])}
+    <div class="optp" id="pt" hidden><label class="f" for="tm">When did you have it?</label><input class="in" id="tm" type="time" value="${esc(st.time)}"></div>
+    <div class="optp" id="pn" ${notes.length ? '' : 'hidden'}>${notesPicker(notes)}</div>
+    <button class="go" id="gok">${e ? 'Save changes' : `Add to ${isToday ? 'today' : esc(shortDate(day))}`}</button>
+    ${cups ? `<details class="more" style="margin-top:10px"><summary>The batch made a different amount?</summary><p class="note" style="margin:6px 2px">${f.cupsSure ? 'Set from your jug.' : 'This was a guess from what went in.'} Fix it here and every glass from this batch is worked out again.</p><div class="cupset"><button class="chip" data-bc="-1" aria-label="A quarter cup less">−</button><b id="gbc">${cupsWord(cups)}</b><button class="chip" data-bc="1" aria-label="A quarter cup more">+</button></div></details>` : ''}
+    <div class="foot">${e ? `<button class="lk red" id="gdel">Remove from ${isToday ? 'today' : 'this day'}</button>` : `<button class="lk" id="gend">Take it off my menu</button>`}</div>
+    <p class="note center" style="margin:6px 0 0">${esc(f.source || '')}</p>`, sh => {
+    bindNotes(sh, notes); wireToggle(sh, 'tgt', 'pt'); wireToggle(sh, 'tgn', 'pn');
+    $('#tm', sh).oninput = ev => { $('#tgt', sh).textContent = timeLabel(ev.target.value, false); };
+    const draw = () => { $('#gch', sh).innerHTML = chips(); $('#gsum', sh).innerHTML = sumH(); };
+    $('#gch', sh).onclick = ev => { const b = ev.target.closest('[data-gm]'); if (!b) return; const o = opts()[+b.dataset.gm]; st.mult = o[1]; st.cupsHad = o[2] != null ? o[2] : null; st.lbl = o[0]; const cx = $('#gcx', sh); if (cx) cx.value = ''; draw(); };
+    const cx = $('#gcx', sh); if (cx) cx.oninput = ev => { const v = num(ev.target.value); if (v > 0) { const m = Math.min(avail(), v / cups); st.mult = m; st.cupsHad = m * cups; st.lbl = cupsWord(st.cupsHad); draw(); } };
+    const gs = $('#gset', sh); if (gs) gs.onclick = ev => glassClick(ev, () => { st.ask = !st.ask; gs.innerHTML = glassSetter(st.ask); }, v => { st.ask = false; gs.innerHTML = glassSetter(false); if (v / cups <= avail() + 0.001) { st.mult = Math.min(avail(), v / cups); st.cupsHad = st.mult * cups; st.lbl = cupsWord(st.cupsHad); } draw(); });
+    sh.querySelectorAll('[data-bc]').forEach(b => b.onclick = () => { f.cups = Math.max(0.5, Math.round((f.cups + 0.25 * +b.dataset.bc) * 4) / 4); f.cupsSure = true; rescaleBatch(f); save(); render(); glassSheet(fid, eid); });
+    $('#gok', sh).onclick = () => {
+      if (!(st.mult > 0)) return;
+      const lbl = cups && st.cupsHad != null ? (Math.abs(st.mult - avail()) < .005 ? `all that's left (${cupsWord(st.cupsHad)})` : cupsWord(st.cupsHad)) : (st.lbl || '').toLowerCase().replace(/ · .*$/, '');
+      const t = $('#tm', sh).value || st.time, n = makeEntry(f, st.mult, lbl, e ? e.date : day, t, notes);
+      if (cups && st.cupsHad != null) { n.cups = st.cupsHad; if (!/all that/.test(lbl)) S.lastGlass = st.cupsHad; }
+      if (e) { const keep = { id: e.id, date: e.date }; Object.keys(e).forEach(k => delete e[k]); Object.assign(e, n, keep); save(); closeSheet(); render(); toast(`Saved. ${batchTileSub(f).replace(/, until.*$/, '')}.`); return; }
+      S.log.push(n); save(); query = ''; closeSheet(); markAdded(f.id); render();
+      toast(`Added ${cups && st.cupsHad != null ? cupsWord(st.cupsHad) + ' of ' : ''}${f.name}. ${leftOf(f) < 0.02 ? 'That finishes the batch.' : batchTileSub(f).replace(/, until.*$/, '') + '.'}`, () => { S.log = S.log.filter(x => x.id !== n.id); save(); render(); }, () => glassSheet(f.id, n.id), 'Change');
+    };
+    const dl = $('#gdel', sh); if (dl) dl.onclick = sureFn(dl, () => { const i = S.log.indexOf(e); S.log.splice(i, 1); save(); closeSheet(); render(); toast(`Removed ${e.name}`, () => { S.log.splice(i, 0, e); save(); render(); }); });
+    const en = $('#gend', sh); if (en) en.onclick = sureFn(en, () => { const was = f.until; f.until = addDays(todayStr(), -1); save(); closeSheet(); render(); toast(`${f.name} is off your menu. Glasses you logged stay in your diary.`, () => { f.until = was; save(); render(); }); });
+  });
+}
+// the jug says the batch made a different amount: each glass keeps its cups, so its share of the batch (and its numbers) is worked out again
+function rescaleBatch(f) {
+  f.usual = `${cupsWord(f.cups)} in the batch`; f.source = (f.source || '').replace(/ It made about [^.]*\./, ` It made about ${cupsWord(f.cups)}, from your jug.`);
+  S.log.filter(e => e.foodId === f.id && e.cups != null).forEach(e => { const m = Math.min(1, e.cups / f.cups), n = makeEntry(f, m, e.portion, e.date, e.time, e.notes); Object.assign(e, { mult: m, cal: n.cal, pro: n.pro }); ['fat', 'sod', 'pot', 'mg'].forEach(k => { if (n[k] != null) e[k] = n[k]; }); });
+}
 function entrySheet(eid) {
   const e = S.log.find(x => x.id === eid); if (!e) return;
+  if (!e.parts?.length && isLeft(food(e.foodId))) return glassSheet(e.foodId, e.id);
   const base = food(e.foodId) || { usual: e.portion, portions: [] };
   // work from the numbers this entry was logged with, so editing it never pulls in later changes to the food
   const f = { ...base, id: e.foodId, name: e.name, cal: e.cal / e.mult, pro: e.pro / e.mult, est: e.est, fat: e.fat != null ? e.fat / e.mult : undefined, sod: e.sod != null ? e.sod / e.mult : undefined, pot: e.pot != null ? e.pot / e.mult : undefined, mg: e.mg != null ? e.mg / e.mult : undefined };
@@ -2999,7 +3141,7 @@ function helpSheet() {
     <p>Bought a different brand? Open the food and tap <b>Another brand?</b>. Both brands stay under one button, and the one you had last is already picked.</p>
     <h3 id="hl">Catching up</h3><p>Logging later? Tap <b>Adding something from earlier? Set the time first</b> above Browse foods and pick a time, like Lunch. Everything you add next goes at that time until you tap <b>Back to now</b>. For a past day, use the arrow at the top of Today.</p>
     <p>Having the same again? Tap <b>Same as yesterday</b> under Today so far, or open a food from an earlier day and tap <b>Have it again today</b>.</p>
-    <h3 id="hn">Something new</h3><p>Tap <b>+ Something new</b> and pick the closest:</p><ul><li><b>It came with a label</b>: scan the barcode, or copy the Nutrition Facts box.</li><li><b>I cooked a batch</b>: add up the ingredients once, by searching or pasting the recipe. Then it's one tap.</li><li><b>Build a meal or snack</b>: tick what went in this time, like a smoothie, sandwich or pasta dish.</li><li><b>Someone else made it</b>: takeout or a dish from a friend. Pick the closest match and a size.</li></ul><p>Only know the calories? Tap <b>I only know the calories</b>.</p>
+    <h3 id="hn">Something new</h3><p>Tap <b>+ Something new</b> and pick the closest:</p><ul><li><b>It came with a label</b>: scan the barcode, or copy the Nutrition Facts box.</li><li><b>I cooked a batch</b>: add up the ingredients once, by searching or pasting the recipe. Then it's one tap.</li><li><b>Build a meal or snack</b>: tick what went in this time, like a smoothie, sandwich or pasta dish.</li><li><b>Made extra?</b> In Build a meal or snack, pick <b>A batch</b> and tick what went in for the whole batch. For a smoothie, the app guesses how many cups it made; check the marks on your blender jug and use − or + to match. Pick how much you're having now, in cups. The rest goes on your menu showing what's left. Tap it for another glass, later or the same day, and pick how much. Tap a glass you logged to change it, and what's left changes too.</li><li><b>Someone else made it</b>: takeout or a dish from a friend. Pick the closest match and a size.</li></ul><p>Only know the calories? Tap <b>I only know the calories</b>.</p>
     <h3 id="hc">Changing things</h3><p>Tap anything you logged to <b>Change</b> it or <b>Remove from today</b>. To change your menu, tap <b>Edit</b> next to My menu, then tap a food to rename it, move it, <b>Change this food</b> (its numbers), or <b>Take off my menu</b>.</p>
     <h3 id="hd">Your day</h3><p>The bars at the top fill as you eat. Gold means you reached the target, and a target is a minimum. Tap a bar to see which foods gave you the most.</p>
     <p><b>Today so far</b> lists the food, drinks and meds you logged, newest first. Output stays on its own tab. A day's page (<b>See the full day</b>, or a day on the <b>Week</b> tab) shows everything: <b>By time</b> puts food, drinks, meds and output in one list, and <b>By kind</b> groups them. It also has fat, sodium and potassium, how to count the day, and a note on how it went.</p>
