@@ -78,6 +78,9 @@ const food = id => S.foods.find(f => f.id === id);
 // a batch's leftovers (Build a meal > A batch to share out): what's left is worked out from what's been logged, so logging all of it takes it off the menu and Undo brings it back
 const isLeft = f => !!f && (!!f.batchLeft || f.usual === 'all that\'s left' && /the rest of the batch$/.test(f.name || ''));
 const leftOf = f => Math.max(0, 1 - S.log.reduce((a, e) => a + allParts(e).reduce((b, p) => b + (p.foodId === f.id ? (p.mult || 0) : 0), 0), 0));
+// C1 (A, 2026-12-15): add-ons are the Add-ons menu section plus any food kept as an add-on (Brie stays in Cheese and dairy too). f.addon keeps one, f.notAddon takes one off the list.
+const isAddon = f => !!f && !f.kind && !f.notAddon && (f.addon || (groupOf(f) === 'Add-ons' && !f.once && !f.removed));
+const addonFoods = () => S.foods.filter(isAddon);
 const menuFoods = () => S.foods.filter(f => !f.once && !f.removed && !(f.until && f.until < todayStr()) && !(isLeft(f) && leftOf(f) < 0.02));
 const portionsOf = f => { if (f.batchLeft) return [{ name: 'all that\'s left', mult: leftOf(f) }]; if (isLeft(f)) { const r = leftOf(f); return [{ name: 'all that\'s left', mult: r }, ...(r > 0.1 ? [{ name: 'half of what\'s left', mult: r / 2 }] : []), ...(f.portions || []).filter(p => !/what's left/.test(p.name) && p.mult < r - 0.01)]; }
   const ps = [{ name: f.usual || 'usual amount', mult: 1 }, ...(f.portions || [])];
@@ -165,12 +168,20 @@ const icon = {
 };
 // W1 (2026-12-09): what the app is, at the top of Settings and on the welcome card
 const ABOUT = '<div class="about"><b>Every bite counts.</b><p>For anyone who needs to eat more, not less: through treatment, after surgery, with an ostomy, or while building back strength. Log what you eat and drink, and watch each bite add up toward your own daily targets. Everything stays on your phone.</p></div>';
-// a second tap to confirm anything that hides, clears or removes (A, 2026-12-09): the first tap asks "Sure? Tap again", which goes back after 5 seconds
+// a second step to confirm anything that hides, clears or removes (A, 2026-12-09). D1 (A, 2026-12-15): the old red "Sure? Tap again" was too easy to miss,
+// so the first tap opens a red box right there, "Remove from today?" with "Yes, remove from today" and "Keep it". It waits until one is picked.
 function armSure(btn) {
-  if (btn.dataset.armed) { clearTimeout(btn._sureT); delete btn.dataset.armed; return true; }
-  btn.dataset.armed = '1'; const was = btn.innerHTML, lab = btn.getAttribute('aria-label');
-  btn.innerHTML = btn.classList.contains('ic') ? 'Sure?' : 'Sure? Tap again'; btn.classList.add('sure'); if (lab) btn.setAttribute('aria-label', 'Sure? Tap again to ' + lab.toLowerCase());
-  btn._sureT = setTimeout(() => { delete btn.dataset.armed; btn.innerHTML = was; btn.classList.remove('sure'); if (lab) btn.setAttribute('aria-label', lab); }, 5000);
+  if (btn.dataset.armed) { delete btn.dataset.armed; return true; }
+  document.querySelectorAll('.surebox').forEach(b => b._keep && b._keep());
+  const lab = (btn.getAttribute('aria-label') || btn.textContent).replace(/[×✕]/g, '').replace(/\s+/g, ' ').trim() || 'Remove';
+  const box = document.createElement('div'); box.className = 'surebox'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', lab + '?');
+  box.innerHTML = `<b>${esc(lab)}?</b><span class="sbb"><button type="button" class="sby">${esc(btn.dataset.yes || (lab.length <= 22 ? 'Yes, ' + lab[0].toLowerCase() + lab.slice(1) : 'Yes'))}</button><button type="button" class="sbn">Keep it</button></span>`;
+  const par = btn.parentElement, host = btn.closest('.row') || (par && !par.classList.contains('foot') && !par.classList.contains('center') && /flex/.test(getComputedStyle(par).display) ? par : null);
+  (host || btn).after(box); btn.hidden = true;
+  box._keep = () => { box.remove(); btn.hidden = false; };
+  box.querySelector('.sbn').onclick = ev => { ev.stopPropagation(); box._keep(); btn.focus({ preventScroll: true }); };
+  box.querySelector('.sby').onclick = ev => { ev.stopPropagation(); box.remove(); btn.hidden = false; btn.dataset.armed = '1'; btn.click(); };
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); setTimeout(() => box.querySelector('.sbn').focus({ preventScroll: true }), 30);
   return false;
 }
 const sureFn = (btn, fn) => ev => { if (armSure(btn)) fn(ev); };
@@ -1024,11 +1035,12 @@ function drinksCard(date) {
   // rehydration drinks (sachets and powders like Liquid IV, LMNT, Organika) are shown apart, as high output leaflets count them separately
   const rh = L.filter(d => (drinkTypes().find(t => t.id === d.type) || {}).unit === 'sachet').reduce((a, d) => a + (d.ml || 0), 0);
   const sum = L.length ? `<b class="dkt">${mlText(ml)} ${date === todayStr() ? 'today' : 'that day'}</b>${rh ? ` · ${mlText(rh)} of it rehydration` : ''} · last at ${time12(L[0].time)}` : 'none yet today';
-  const lastD = (S.drinks || []).slice().sort((a, b) => (a.date + a.time) < (b.date + b.time) ? 1 : -1)[0], lt = lastD && drinkTypes().find(t => t.id === lastD.type && !t.hidden);
+  const lastD = (S.drinks || []).slice().sort((a, b) => (a.date + a.time) < (b.date + b.time) ? 1 : -1)[0], lt = lastD && drinkTypes().find(t => t.id === lastD.type && (!t.hidden || t.fromList));
   const again = lt ? `<button class="dkag" data-a="drinkAgain">+ Same again<small>${esc(drinkName(lastD))}, ${lt.unit === 'sachet' && lastD.count !== 1 ? `${multWords(lastD.count || 1)} sachets, ` : ''}${mlText(lastD.ml)}</small></button>` : '';
   if (!open) return `<section class="card dk dkf"><button class="dkh" data-a="drinksOpen" aria-expanded="false"><span><b>Drinks</b><small>${sum}</small></span><span class="chev">Open<span aria-hidden="true"> ⌄</span></span></button>${again}</section>`;
   return `<section class="card dk"><button class="dkh" data-a="drinksClose" aria-expanded="true"><span><b>Drinks</b><small>${sum}</small></span><span class="chev">Close<span aria-hidden="true"> ⌃</span></span></button>
     <div class="dkb">${drinkTypes().filter(t => !t.hidden).map(t => `<button data-a="drink" data-k="${esc(t.id)}">${esc(shortName(t))}</button>`).join('')}</div>
+    <button class="dknew dkfind" data-a="drinkFind">${icon.srch}<span>Search drinks<small>pop, juice, milk and more, from the food list</small></span></button>
     <button class="dknew" data-a="newDrink">+ New drink<small>a drink you just bought, from its label</small></button>
     ${again}
     <p class="note" style="margin:6px 2px 0">Drinks you add show in Today so far. To stop tracking drinks, go to Settings, under What I track.</p></section>`;
@@ -1039,18 +1051,19 @@ function drinkSheet(typeId, id) {
   const d0 = id ? (S.drinks || []).find(x => x.id === id) : null;
   const t = drinkTypes().find(x => x.id === (d0 ? (d0.type || d0.kind) : typeId)) || drinkTypes().find(x => x.id === 'other');
   const d = d0 ? { count: 1, ...d0 } : { type: t.id, ml: (S.lastMl || {})[t.id] || t.ml, count: 1, time: defTime(), name: t.ask ? '' : undefined };
-  const sachet = t.unit === 'sachet', sizes = sachet ? [['250 ml', 250], ['500 ml', 500], ['750 ml', 750], ['1 L', 1000]] : POUR;
+  const sachet = t.unit === 'sachet', sizes = sachet ? [['250 ml', 250], ['500 ml', 500], ['750 ml', 750], ['1 L', 1000]] : t.size && !POUR.some(x => x[1] === t.size[1]) ? [t.size, ...POUR] : POUR;
   const custom = !sizes.some(x => x[1] === d.ml);
   const nums = () => { const n = drinkNums(t, d); return n.cal == null ? '' : `${fmt(n.cal)} cal${n.pro ? ' · ' + fmt1(n.pro) + ' g protein' : ''}${n.fat ? ' · ' + fmt1(n.fat) + ' g fat' : ''}${n.mg != null && trackOn('mg') ? ' · ' + fmt(n.mg) + ' mg magnesium' : ''}${n.sod != null ? ' · ' + fmt(n.sod) + ' mg sodium' : ''}${n.pot != null ? ' · ' + fmt(n.pot) + ' mg potassium' : ''}${n.est ? ' <em class="e">estimate</em>' : ''}`; };
   openSheet(`${d0 ? `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>${esc(drinkName(d))}</h2><button class="lk red" id="ddel" style="flex:none;padding-top:2px">Remove</button></div>` : `<h2>${esc(t.name)}</h2>`}
     <p class="sub">${sachet ? 'How many sachets or scoops, and how much water?' : 'How much, and when? A regular mug is about 1 cup (250 ml).'}</p>
-    ${t.ask ? `<label class="f" for="dn">What was it?</label><input class="in" id="dn" value="${esc(d.name || '')}" placeholder="e.g. sparkling water, broth">` : ''}
+    ${t.ask ? `<label class="f" for="dn">What was it?</label><input class="in" id="dn" value="${esc(d.name || '')}" placeholder="e.g. sparkling water, broth"><p class="note" style="margin:4px 2px 0">Pop, juice or milk? <button class="lk" id="dfind" style="display:inline;min-height:0;padding:0">Search drinks</button> instead, so the calories count.</p>` : ''}
     ${sachet ? `<label class="f">Sachets or scoops</label><div class="chips" id="dct">${[['½', 0.5], ['1', 1], ['2', 2]].map(([l, c]) => `<button class="chip" data-c="${c}" aria-pressed="${d.count === c}">${l}</button>`).join('')}</div>` : ''}
     <label class="f">${sachet ? 'Water' : 'How much'}</label><div class="chips" id="dsz">${sizes.map(([l, ml]) => `<button class="chip" data-ml="${ml}" aria-pressed="${d.ml === ml}">${l}${l.includes('ml') || l.includes(' L') ? '' : `<span>${ml} ml</span>`}</button>`).join('')}<button class="chip" data-ml="x" aria-pressed="${custom}">Other<span>type ml</span></button></div>
     <div id="dcx" style="display:${custom ? 'block' : 'none'}"><label class="f" for="dml">Millilitres</label><input class="in" id="dml" inputmode="numeric" value="${custom ? d.ml : ''}"></div>
     <div class="sum" id="dnum" style="display:${nums() ? 'block' : 'none'}">${nums()}</div>
     <label class="f" for="dtm">When</label><input class="in" id="dtm" type="time" value="${esc(d.time)}">
     <p class="err" id="derr" role="alert"></p>
+    ${!d0 && t.fromList && t.hidden ? `<label class="sw" style="border:0"><span>Keep it as a button in Drinks<small style="display:block;color:var(--mut);font-weight:400">One tap next time</small></span><input type="checkbox" id="dkeep"></label>` : ''}
     <button class="go" id="dok">${d0 ? 'Save changes' : 'Add drink'}</button>
     ${t.source ? `<p class="note">Numbers: ${esc(t.source.trim().replace(/([^.!?])$/, '$1.'))} You can change them in Settings, under "My drink buttons".</p>` : ''}`, sh => {
     const upd = () => { const el = $('#dnum', sh), h = nums(); el.innerHTML = h; el.style.display = h ? 'block' : 'none'; };
@@ -1063,12 +1076,45 @@ function drinkSheet(typeId, id) {
       if (!(d.ml > 0 && d.ml < 5000)) { $('#derr', sh).textContent = 'Pick a size, or type the millilitres.'; return; }
       d.time = $('#dtm', sh).value || d.time; if (t.ask) d.name = ($('#dn', sh).value || '').trim().slice(0, 40) || 'Other drink';
       Object.assign(d, drinkNums(t, d)); d.type = t.id;
-      S.lastMl = S.lastMl || {}; S.lastMl[t.id] = d.ml;
+      S.lastMl = S.lastMl || {}; S.lastMl[t.id] = d.ml; const dk = $('#dkeep', sh); if (dk && dk.checked) t.hidden = false;
       if (d0) { Object.assign(d0, d); save(); closeSheet(); render(); toast('Saved'); return; }
       const nd = { id: uid(), date: day, ...d }; S.drinks.push(nd); S.drinksOpen = false; save(); closeSheet(); render();
       toast(`Added ${drinkName(nd)}, ${mlText(nd.ml)}`, () => { S.drinks = S.drinks.filter(x => x.id !== nd.id); save(); render(); });
     };
+    const df = $('#dfind', sh); if (df) df.onclick = () => drinkFindSheet(($('#dn', sh).value || '').trim());
     const dd = $('#ddel', sh); if (dd) dd.onclick = sureFn(dd, () => { const i = S.drinks.indexOf(d0); S.drinks.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.drinks.splice(i, 0, d0); save(); render(); }); });
+  });
+}
+/* ---------- A (2026-12-15): search drinks like pop or juice. A drink picked from the food list is logged as a drink, so it counts toward
+   how much you drank and toward calories. It's kept as a hidden drink button (one per food list item) that can be shown in Drinks. ---------- */
+const DRINKY = /^beverages|carbonated|\bsoda\b|soft drink|juice|lemonade|limeade|smoothie|energy drink|sports drink|^milk|, milk\b|milk, |\bdrinks?\b|nectar|kefir|eggnog|milkshake|\bshake\b|chocolate milk|cocoa, .*prepared|^coffee|^tea, |\bwine\b|\bbeer\b/i;
+const NOT_DRINK = /^candies|^milk chocolate|baking chocolate|powder|dry mix|mix, dry|undiluted|\bdry\b|condensed|evaporated|ice cream|cereal|bar\b|cookie|candy|\bbread\b|cheese|pudding|frozen novelt|popsicle|ice pop|bean|instant, (?!prepared)|leaves|grounds|crystals/i;
+const isDrinkItem = i => { const n = LIST.foods[i][0]; return DRINKY.test(n) && !NOT_DRINK.test(n); };
+function listDrinkType(i) {
+  const x = LIST.foods[i], ms = listMeasures(i);
+  let t = drinkTypes().find(y => y.srcName === x[0]); if (t) return t;
+  // grams per mL from a measure that gives mL, or from a cup (about 240 mL)
+  const ml1 = ms.map(([l, g]) => { const v = l.match(/([\d.]+) mL/); return v ? [g / +v[1], +v[1], l] : /^1 cup\b/.test(l) ? [g / 240, 240, l] : null; }).filter(Boolean);
+  const gpm = ml1.length ? ml1[0][0] : 1.04, first = ml1.find(a => a[1] >= 100 && a[1] <= 1000 && !/^1 cup\b/.test(a[2]));
+  const g = 250 * gpm, v = k => x[k] == null ? null : x[k] * g / 100;
+  t = { id: uid(), name: LISTP[i], srcName: x[0], unit: 'pour', base: 250, ml: first ? first[1] : 250, cal: v(1), pro: v(2), fat: v(3), sod: v(4), pot: v(5), mg: v(6), hidden: true, fromList: true,
+    source: `USDA food list (Standard Reference, Release 28), listed there as "${x[0]}". Numbers are for 250 ml`, ...(first ? { size: [first[2].replace(/\s*\([^)]*mL\)/, '').replace(/, or bottle/, '') || first[2], first[1]] } : {}) };
+  const L = drinkTypes(); L.splice(L.length - 1, 0, t); save(); return t;
+}
+function drinkFindSheet(q0 = '') {
+  openSheet(`<h2>Search drinks</h2><p class="sub">Your drink buttons first, then drinks from the full food list. What you pick counts toward your drinks and your calories.</p>
+    <div class="srch">${icon.srch}<input id="dq" type="search" placeholder="Like pop, juice or chocolate milk" autocomplete="off" aria-label="Search drinks" value="${esc(q0)}"></div><div id="dres"></div>`, sh => {
+    const draw = () => { const q = $('#dq', sh).value.trim(), w = fold(q).split(/\s+/).filter(Boolean), el = $('#dres', sh); if (!q) { el.innerHTML = ''; return; }
+      const own = drinkTypes().filter(t => !t.ask && w.every(x => fold(t.name).includes(x) || (t.srcName && fold(t.srcName).includes(x)) || (synOf(q.toLowerCase()) || '').split(' ').some(s => s && fold(t.srcName || '').includes(s))));
+      const nums = t => t.cal == null ? 'no numbers' : t.size ? `${fmt(t.cal * t.size[1] / (t.base || 250))} cal per ${esc(t.size[0])}` : `${fmt(t.cal)} cal per ${t.base || 250} ml`;
+      const lh = LIST ? searchList(q, 60).filter(isDrinkItem).filter(i => !own.some(t => t.srcName === LIST.foods[i][0])).map((i, k) => [/^(lemon|lime) juice|concentrate|babyfood/i.test(LIST.foods[i][0]) ? k + 100 : k, i]).sort((a, b) => a[0] - b[0]).map(a => a[1]).slice(0, 12) : [];
+      el.innerHTML = srcHead('Your drinks', own.length ? 'buttons and drinks you had before' : `none match "${esc(q)}"`) + own.map(t => `<button class="row" data-dto="${esc(t.id)}"><span>${esc(t.name)}<small>${t.unit === 'sachet' ? 'sachet' : nums(t)}</small></span><span class="n">›</span></button>`).join('')
+        + (LIST ? (lh.length ? srcHead('Full food list', 'USDA, numbers per 1 cup (250 ml)') + lh.map(i => { const x = LIST.foods[i], g = 250 * 1.04; return `<button class="row" data-dtl="${i}"><span>${esc(LISTP[i])}<small>about ${fmt(x[1] * g / 100)} cal · ${fmt1(x[2] * g / 100)} g protein per cup</small></span><span class="n">›</span></button>`; }).join('') : srcHead('Full food list', `no drinks for "${esc(q)}"`)) : '<p class="note">Loading the food list...</p>')
+        + `<div class="nf cf"><b>Can't find it?</b><p class="note" style="margin:2px 0 6px">Try another word, like "cola" or "orange". Or:</p><button class="go alt" id="dnew">+ New drink: copy the numbers from its label</button></div>`;
+      el.querySelectorAll('[data-dto]').forEach(b => b.onclick = () => drinkSheet(b.dataset.dto));
+      el.querySelectorAll('[data-dtl]').forEach(b => b.onclick = () => drinkSheet(listDrinkType(+b.dataset.dtl).id));
+      $('#dnew', sh).onclick = () => drinkTypeSheet(null, id => drinkSheet(id)); };
+    $('#dq', sh).oninput = draw; if (!LIST) loadList().then(draw); draw(); setTimeout(() => $('#dq', sh).focus(), 50);
   });
 }
 // Settings: edit the drink buttons
@@ -1443,15 +1489,29 @@ function renderOutput() {
 }
 /* O1 (A, 2026-12-11): tapping a consistency opens this form with the time filled in; nothing saves until Save.
    R1: after Save it stays open, says what was saved, and is ready for the next one, keeping the last time so it's quick to nudge. */
-function outAddSheet(start = {}, done = []) {
+// B1 (A, 2026-12-15): after Save the form folds into one clear "Saved" screen with one big Done. "Log another" sits under it for day's-end catch-up (R1).
+function outAddSheet(start = {}, done = [], savedView = false) {
   const d = day, isT = d === todayStr();
+  const last = done[done.length - 1];
+  if (savedView && last) {
+    openSheet(`<h2>Saved</h2><p class="sub">${esc(isT ? 'Today, ' + longDate(d) : longDate(d) + ' (a past day)')}</p>
+      <div class="osv osd" role="status"><span class="ock" aria-hidden="true">✓</span><span>${done.map(x => `<span class="osl">${esc(time12(x.time))}, ${esc(consOf(x.score).toLowerCase())}${outWin(x) ? '. That\'s a win! 🎉' : ''}</span>`).join('')}</span></div>
+      <button class="go" id="odone">Done</button>
+      <button class="go alt" id="omore">Log another emptying</button>
+      <div class="center"><button class="lk" id="oundo">Undo the last one</button></div>`, sh => {
+      $('#odone', sh).onclick = () => { closeSheet(); toast(done.length === 1 ? outSaved(last) : `Saved ${done.length} emptyings`); };
+      $('#omore', sh).onclick = () => outAddSheet({ time: last.time }, done);
+      $('#oundo', sh).onclick = () => { S.outputs = (S.outputs || []).filter(x => x.id !== last.id); save(); render(); outAddSheet({ time: last.time, score: last.score }, done.slice(0, -1)); toast('Taken back'); };
+      { const x = $('#layer .shx:not(.shb)'); if (x) x.hidden = true; }
+      setTimeout(() => { const b = $('#odone', sh); b && b.focus({ preventScroll: true }); }, 50);
+    });
+    return;
+  }
   // today starts at now; a past day starts at the last time used for it (or noon)
   const o = { date: d, time: start.time || (isT ? nowTime() : draftOut && draftOut.date === d ? draftOut.time : '12:00'), score: start.score || null, why: null, full: null, ml: null, feel: null, note: '' };
-  const last = done[done.length - 1];
-  openSheet(`<h2>Log an emptying</h2><p class="sub">${esc(isT ? 'Today, ' + longDate(d) : longDate(d) + ' (a past day)')}</p>
-    ${last ? `<div class="osv" role="status"><span><b>✓ Saved${done.length > 1 ? ` ${done.length} so far` : ''}.</b> ${esc(time12(last.time))}, ${esc(consOf(last.score).toLowerCase())}${outWin(last) ? '. That\'s a win! 🎉' : '.'}<small>Add another below, or tap Done.</small></span><button class="lk" id="oundo">Undo</button></div>` : ''}
+  openSheet(`<h2>${last ? 'Log another emptying' : 'Log an emptying'}</h2><p class="sub">${esc(isT ? 'Today, ' + longDate(d) : longDate(d) + ' (a past day)')}${last ? ` · ${done.length} saved so far` : ''}</p>
     ${outputForm(o, 'a-', true)}<div class="stick"><button class="go" id="oadd" style="margin-top:0">Save</button></div>
-    <div class="center"><button class="lk" id="odone">${done.length ? 'Done' : 'Cancel'}</button></div>`, sh => {
+    <div class="center"><button class="lk" id="odone">${done.length ? 'Don\'t add this one' : 'Cancel'}</button></div>`, sh => {
     const get = bindOutputForm(sh, o, 'a-');
     let sure = false; const tmIn = $('#a-otm', sh);
     tmIn.addEventListener('change', () => { sure = false; $('#oadd', sh).textContent = 'Save'; });
@@ -1460,9 +1520,8 @@ function outAddSheet(start = {}, done = []) {
       const near = (S.outputs || []).find(x => x.date === d && Math.abs(atMs(d, x.time) - atMs(d, o.time)) < 5 * 60000);
       if (near && !sure) { sure = true; $('#a-oerr', sh).textContent = `You already logged one at ${time12(near.time)}. Tap Save again to add this one too, or change the time.`; $('#oadd', sh).textContent = 'Save this one too'; return; }
       const x = { id: uid(), ...o }; S.outputs = S.outputs || []; S.outputs.push(x); save(); draftOut = { date: d, time: o.time }; lastOut = { id: x.id, at: Date.now() }; render();
-      outAddSheet({ time: o.time }, done.concat(x)); $('#layer .sh').scrollTop = 0; };
-    const u = $('#oundo', sh); if (u) u.onclick = () => { S.outputs = (S.outputs || []).filter(x => x.id !== last.id); save(); render(); outAddSheet({ time: last.time, score: last.score }, done.slice(0, -1)); toast('Taken back'); };
-    $('#odone', sh).onclick = () => { closeSheet(); if (done.length) toast(done.length === 1 ? outSaved(last) : `Saved ${done.length} emptyings`); };
+      outAddSheet({}, done.concat(x), true); $('#layer .sh').scrollTop = 0; };
+    $('#odone', sh).onclick = () => { if (done.length) outAddSheet({}, done, true); else closeSheet(); };
   });
 }
 function outputSheet(id) {
@@ -1471,7 +1530,7 @@ function outputSheet(id) {
   openSheet(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>Emptying</h2><button class="lk red" id="odel" style="flex:none;padding-top:2px">Remove</button></div><p class="sub">${esc(longDate(o.date))}</p>${outputForm(o, 's-')}<button class="go" id="ook">Save changes</button>`, sh => {
     const get = bindOutputForm(sh, o, 's-');
     $('#ook', sh).onclick = () => { if (!get()) return; Object.assign(o0, o); save(); closeSheet(); render(); toast('Saved'); };
-    $('#odel', sh).onclick = () => { const i = S.outputs.indexOf(o0); S.outputs.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.outputs.splice(i, 0, o0); save(); render(); }); };
+    { const od = $('#odel', sh); od.onclick = sureFn(od, () => { const i = S.outputs.indexOf(o0); S.outputs.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.outputs.splice(i, 0, o0); save(); render(); }); }); }
   });
 }
 /* ---------- B1 (A, 2026-12-10): "Took something". A med or thickener (Imodium, psyllium...) named once, then tapped with an amount.
@@ -1932,6 +1991,8 @@ function plainName(n) {
   let parts = n.split(', ').map(x => x.trim()).filter(Boolean);
   const meaty = MEATY.test(n);
   if (parts.length > 1 && /^(Beverages|Candies|Snacks|Nuts|Fish|Cereals ready-to-eat|Cereals|Leavening agents|Spices|Sweeteners)$/i.test(parts[0])) parts.shift();
+  // A (2026-12-15): soft drinks read the way people in Canada say it: "Pop, cola" rather than "Carbonated, cola"
+  if (parts.length > 1 && /^carbonated( beverage)?$/i.test(parts[0])) parts[0] = 'Pop';
   // "Fast foods, egg, scrambled" reads as "Egg, scrambled (fast food)"
   let tail = ''; if (parts.length > 1 && /^(Fast foods|Restaurant)$/i.test(parts[0])) { tail = parts[0].toLowerCase() === 'restaurant' ? ' (restaurant)' : ' (fast food)'; parts.shift(); }
   parts = parts.filter((x, i) => i === 0 || !(DROP.test(x) || (!meaty && /^raw$/i.test(x))));
@@ -2242,7 +2303,7 @@ function loadList() {
 }
 
 // everyday words people type, mapped to how the food list names things
-const SYN = [[/^baking powder$/, 'baking powder double-acting sodium aluminum'], [/\bbaking soda\b/, 'leavening baking soda'], [/\b(white|all-purpose|all purpose|plain) flour\b|^flour$/, 'wheat flour white all-purpose'], [/^(cocoa|cocoa powder|unsweetened cocoa)$/, 'cocoa dry powder unsweetened'], [/\bcoconut milk\b/, 'coconut milk canned'], [/\bspring rolls?\b/, 'egg roll'], [/\b(pop|soda|soft drink)\b/, 'carbonated'], [/\bkd\b|\bkraft dinner\b|\bmac (and|n|&) cheese\b/, 'macaroni and cheese'], [/\bfries\b/, 'french fried'],
+const SYN = [[/^baking powder$/, 'baking powder double-acting sodium aluminum'], [/\bbaking soda\b/, 'leavening baking soda'], [/\b(white|all-purpose|all purpose|plain) flour\b|^flour$/, 'wheat flour white all-purpose'], [/^(cocoa|cocoa powder|unsweetened cocoa)$/, 'cocoa dry powder unsweetened'], [/\bcoconut milk\b/, 'coconut milk canned'], [/\bspring rolls?\b/, 'egg roll'], [/\bdiet (pop|soda|coke|pepsi|cola)\b|\b(coke|pepsi) zero\b/, 'carbonated low calorie'], [/\b(coke|pepsi|coca cola|coca-cola)\b/, 'carbonated cola'], [/\b(sprite|7 ?up|lemon lime)\b/, 'carbonated lemon-lime'], [/\b(pop|soda|soft drinks?|fizzy drinks?)\b/, 'carbonated'], [/\bkd\b|\bkraft dinner\b|\bmac (and|n|&) cheese\b/, 'macaroni and cheese'], [/\bfries\b/, 'french fried'],
   [/\bchips\b/, 'potato chips'], [/\bketchup\b/, 'catsup'], [/\bpb\b/, 'peanut butter'], [/\boj\b/, 'orange juice'], [/\byoghurt\b/, 'yogurt'], [/\bhot dog\b/, 'frankfurter'], [/\bjello\b|\bjell-o\b/, 'gelatin dessert'],
   [/\bsub\b/, 'submarine sandwich'], [/\bpotato salad\b/, 'potato salad'], [/\bmashed potato(es)?\b/, 'mashed'], [/\bpasta salad\b/, 'pasta salad'], [/\bgranola bar\b/, 'granola bar'], [/\bhash ?browns?\b/, 'hash brown'], [/\bscrambled eggs?\b/, 'egg scrambled'], [/\bboiled eggs?\b/, 'egg hard-boiled']];
 const synOf = q => { for (const [r, v] of SYN) if (r.test(q)) return v; return null; };
@@ -2263,7 +2324,10 @@ const niceBrand = n => NICE_BRAND[squash(n)] || n.split(' ').map(capsWord).join(
 // a search that is only a brand or restaurant name ("mcdonalds", "kfc") gets every item from it, so nothing is hidden past the first few
 function brandOf(q) {
   const qz = squash(q); if (!LIST || qz.length < 3) return null;
-  const hits = BRANDS.filter(b => squash(b.name).startsWith(qz)); if (!hits.length) return null;
+  // A (2026-12-15): "pop" found only Popeyes. An everyday word with its own meaning (pop, soda, chips) is never read as the start of a brand,
+  // and 3 letters only count when they are the whole brand name (kfc)
+  if (synOf(q.toLowerCase())) return null;
+  const hits = BRANDS.filter(b => squash(b.name) === qz || (qz.length >= 4 && squash(b.name).startsWith(qz))); if (!hits.length) return null;
   // the words typed must all be part of the brand name; "mcdonalds nuggets" is a normal search
   if (q.trim().split(/\s+/).length > 1 && !squash(hits[0].name).startsWith(qz)) return null;
   const idx = [...new Set(hits.flatMap(b => b.idx))].sort((a, b) => LISTP[a].localeCompare(LISTP[b]));
@@ -2292,7 +2356,7 @@ const sideRank = t => /fries/i.test(t) ? 3 : /hash brown|side salad|shake|drink/
 const mealMore = e => { const f = e && e.foodId ? food(e.foodId) : null; if (!f) return []; const br = f.src === 'usda' && f.srcName ? brandOf(f.srcName.split(',')[0]) : null;
   if ((br && br.rest) || groupOf(f) === 'Takeout') return [['+ Make it a meal', () => addToSheet(e.id, br ? squash(br.name) : 'fries')]]; return []; };
 function searchList(q, n) {
-  const sy = synOf(q.toLowerCase()); if (sy && sy !== q.toLowerCase()) { const a = searchList0(q, n), b = searchList0(sy, n); return [...new Set([...b, ...a])].slice(0, n); }
+  const sy = synOf(q.toLowerCase()); if (sy && sy !== q.toLowerCase()) { const a = searchList0(q, n), b = searchList0(sy, n * 2).filter(i => !/non-carbonated/i.test(LISTL[i])); return [...new Set([...b, ...a])].slice(0, n); }
   return searchList0(q, n);
 }
 function searchList0(q, n) {
@@ -2323,6 +2387,9 @@ const listMeasures0 = i => { const x = LIST.foods[i], m = (x[7] || []).filter(a 
     if (!firstOf(/^1 (tsp|tbsp|packet|pat|serving|portion)/)) return [/^gravy/i.test(head) ? ['¼ cup (estimate)', 60] : ['1 tbsp (estimate)', /^oil|^lard|shortening/i.test(head) ? 13.6 : 15], ...m]; }
   if (/^beverages|carbonated|soda|soft drink|juice|lemonade|\bwine\b|beer|cocktail|smoothie|energy drink|sports drink|^milk|milk, |drink/i.test(nm) && !/powder|dry mix|concentrate, frozen, undiluted|mix, dry/i.test(nm)) {
     const fl = m.find(a => a[1] < 100 && /fl oz/.test(a[0]));
+    // A (2026-12-15): pop starts at a 355 mL can, the usual can in Canada
+    if (/carbonated/i.test(nm)) { const fo = m.find(a => /fl oz/.test(a[0])); const gpm = fo ? fo[1] / (parseFloat(fo[0].replace(/^[^\d]*/, '').match(/([\d.]+) fl oz/)?.[1] || 8) * 29.57) : 1.04;
+      const c12 = m.find(a => /12 fl oz/.test(a[0])); return [c12 || ['1 can (12 fl oz)', Math.round(355 * gpm)], ...m.filter(a => a !== c12)]; }
     if (fl || m[0][1] < 100) { const t = firstOf(/^(1 cup|8 fl oz|1 can|12 fl oz|1 bottle|1 glass|5 fl oz)/); if (t) return lead(t); if (/fl oz/.test(m[0][0])) return [['1 cup (8 fl oz)', 240], ...m]; } }
   // A (2026-12-11): restaurant and fast food items start at a real serving: one whole item, or a usual piece count (closest to 6, like 6 nuggets). 1 oz and other sizes stay as options.
   if (eatOut || RESTAURANTS.test(squash(head))) {
@@ -2485,7 +2552,7 @@ function closeSheet(now) {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') dismissSheet(); });
 // every function that opens a window goes through sheetWrap, so a window knows which step it is
-addInSheet = sheetWrap('addInSheet', addInSheet); addToSheet = sheetWrap('addToSheet', addToSheet); againSheet = sheetWrap('againSheet', againSheet); boostSheet = sheetWrap('boostSheet', boostSheet); brandSheet = sheetWrap('brandSheet', brandSheet); browseSheet = sheetWrap('browseSheet', browseSheet); buildAmount = sheetWrap('buildAmount', buildAmount); buildChooser = sheetWrap('buildChooser', buildChooser); buildPick = sheetWrap('buildPick', buildPick); buildSheet = sheetWrap('buildSheet', buildSheet); clearSample = sheetWrap('clearSample', clearSample); drinkSheet = sheetWrap('drinkSheet', drinkSheet); drinkTypeSheet = sheetWrap('drinkTypeSheet', drinkTypeSheet); drinkTypesSheet = sheetWrap('drinkTypesSheet', drinkTypesSheet); editTile = sheetWrap('editTile', editTile); entrySheet = sheetWrap('entrySheet', entrySheet); foodSheet = sheetWrap('foodSheet', foodSheet); guessSheet = sheetWrap('guessSheet', guessSheet); helpSheet = sheetWrap('helpSheet', helpSheet); howMuchSheet = sheetWrap('howMuchSheet', howMuchSheet); installSheet = sheetWrap('installSheet', installSheet); labelSheet = sheetWrap('labelSheet', labelSheet); logSheet = sheetWrap('logSheet', logSheet); lookupCode = sheetWrap('lookupCode', lookupCode); medListSheet = sheetWrap('medListSheet', medListSheet); medQuickSheet = sheetWrap('medQuickSheet', medQuickSheet); medSheet = sheetWrap('medSheet', medSheet); medTypeSheet = sheetWrap('medTypeSheet', medTypeSheet); mgSheet = sheetWrap('mgSheet', mgSheet); newChooser = sheetWrap('newChooser', newChooser); outputSheet = sheetWrap('outputSheet', outputSheet); outAddSheet = sheetWrap('outAddSheet', outAddSheet); partAmount = sheetWrap('partAmount', partAmount); partSheet = sheetWrap('partSheet', partSheet); pasteCheck = sheetWrap('pasteCheck', pasteCheck); pasteSheet = sheetWrap('pasteSheet', pasteSheet); quickNumbers = sheetWrap('quickNumbers', quickNumbers); recipeAmount = sheetWrap('recipeAmount', recipeAmount); recipeSheet = sheetWrap('recipeSheet', recipeSheet); remindSheet = sheetWrap('remindSheet', remindSheet); scanSheet = sheetWrap('scanSheet', scanSheet); settingsSheet = sheetWrap('settingsSheet', settingsSheet); snackSheet = sheetWrap('snackSheet', snackSheet); sourcesSheet = sheetWrap('sourcesSheet', sourcesSheet); targetHelper = sheetWrap('targetHelper', targetHelper); weightSheet = sheetWrap('weightSheet', weightSheet); whenSheet = sheetWrap('whenSheet', whenSheet);
+addInSheet = sheetWrap('addInSheet', addInSheet); addToSheet = sheetWrap('addToSheet', addToSheet); addonsSheet = sheetWrap('addonsSheet', addonsSheet); againSheet = sheetWrap('againSheet', againSheet); boostSheet = sheetWrap('boostSheet', boostSheet); brandSheet = sheetWrap('brandSheet', brandSheet); browseSheet = sheetWrap('browseSheet', browseSheet); buildAmount = sheetWrap('buildAmount', buildAmount); buildChooser = sheetWrap('buildChooser', buildChooser); buildPick = sheetWrap('buildPick', buildPick); buildSheet = sheetWrap('buildSheet', buildSheet); clearSample = sheetWrap('clearSample', clearSample); drinkSheet = sheetWrap('drinkSheet', drinkSheet); drinkFindSheet = sheetWrap('drinkFindSheet', drinkFindSheet); drinkTypeSheet = sheetWrap('drinkTypeSheet', drinkTypeSheet); drinkTypesSheet = sheetWrap('drinkTypesSheet', drinkTypesSheet); editTile = sheetWrap('editTile', editTile); entrySheet = sheetWrap('entrySheet', entrySheet); foodSheet = sheetWrap('foodSheet', foodSheet); guessSheet = sheetWrap('guessSheet', guessSheet); helpSheet = sheetWrap('helpSheet', helpSheet); howMuchSheet = sheetWrap('howMuchSheet', howMuchSheet); installSheet = sheetWrap('installSheet', installSheet); labelSheet = sheetWrap('labelSheet', labelSheet); logSheet = sheetWrap('logSheet', logSheet); lookupCode = sheetWrap('lookupCode', lookupCode); medListSheet = sheetWrap('medListSheet', medListSheet); medQuickSheet = sheetWrap('medQuickSheet', medQuickSheet); medSheet = sheetWrap('medSheet', medSheet); medTypeSheet = sheetWrap('medTypeSheet', medTypeSheet); mgSheet = sheetWrap('mgSheet', mgSheet); newChooser = sheetWrap('newChooser', newChooser); outputSheet = sheetWrap('outputSheet', outputSheet); outAddSheet = sheetWrap('outAddSheet', outAddSheet); partAmount = sheetWrap('partAmount', partAmount); partSheet = sheetWrap('partSheet', partSheet); pasteCheck = sheetWrap('pasteCheck', pasteCheck); pasteSheet = sheetWrap('pasteSheet', pasteSheet); quickNumbers = sheetWrap('quickNumbers', quickNumbers); recipeAmount = sheetWrap('recipeAmount', recipeAmount); recipeSheet = sheetWrap('recipeSheet', recipeSheet); remindSheet = sheetWrap('remindSheet', remindSheet); scanSheet = sheetWrap('scanSheet', scanSheet); settingsSheet = sheetWrap('settingsSheet', settingsSheet); snackSheet = sheetWrap('snackSheet', snackSheet); sourcesSheet = sheetWrap('sourcesSheet', sourcesSheet); targetHelper = sheetWrap('targetHelper', targetHelper); weightSheet = sheetWrap('weightSheet', weightSheet); whenSheet = sheetWrap('whenSheet', whenSheet);
 
 const QTY = [['A few bites', 0.25, 1], ['¼', 0.25], ['½', 0.5], ['¾', 0.75], ['1', 1], ['1½', 1.5], ['2', 2]];
 // work out which size and how-many chips match an amount that was saved earlier (like "½ × 1 oz")
@@ -2640,12 +2707,12 @@ function logSheet(id, opts = {}) {
   if (isBuild(f.kind)) return buildSheet(f.kind);
   const st = { mult: 1, portion: f.usual || 'usual amount' }, notes = [], extras = [];
   const ucx = useCounts(), onMenu = !f.once && !f.removed, dayWord = day === todayStr() ? 'today' : esc(shortDate(day));
-  const xOn = groupOf(f) === 'Add-ons' ? [] : menuFoods().filter(a => groupOf(a) === 'Add-ons' && a.id !== f.id && !a.kind).sort((a, b) => (ucx[b.id] || 0) - (ucx[a.id] || 0) || a.name.localeCompare(b.name));
+  const xOn = groupOf(f) === 'Add-ons' ? [] : addonFoods().filter(a => a.id !== f.id).sort((a, b) => (ucx[b.id] || 0) - (ucx[a.id] || 0) || a.name.localeCompare(b.name));
   const t0 = defTime(), isNow = day === todayStr() && !logAt();
   const grp = opts.group || guessGroup(f);
   openSheet(`<h2>${esc(f.name)}</h2>${f.brands && f.brands.length > 1 ? `<div class="chips" id="lbr" style="margin:2px 0 6px" aria-label="Brand">${f.brands.map(v => `<button class="chip" data-bv="${v.id}" aria-pressed="${v.id === f.brandId}">${esc(v.brand)}</button>`).join('')}<button class="chip add" id="lbadd">+ Brand</button></div>` : f.brand ? `<p class="sub" style="margin-bottom:4px">${esc(f.brand)}</p>` : ''}${amountPicker(f, 1, st.portion)}
-    ${optToggles([...(xOn.length ? [['tgx', '+ On it or with it']] : []), ['tgt', timeLabel(t0, isNow)], ['tgn', '+ Note']])}
-    <div class="optp" id="px" hidden><div class="chips" id="xon">${xOn.map(a => `<button class="chip" data-x="${a.id}" aria-pressed="false">${esc(a.name)}</button>`).join('')}<button class="chip add" id="xmore">+ Something else</button></div><div id="xamt"></div></div>
+    ${optToggles([...(groupOf(f) !== 'Add-ons' ? [['tgx', '+ On it or with it']] : []), ['tgt', timeLabel(t0, isNow)], ['tgn', '+ Note']])}
+    <div class="optp" id="px" hidden><div class="chips" id="xon">${xOn.map(a => `<button class="chip" data-x="${a.id}" aria-pressed="false">${esc(a.name)}</button>`).join('')}<button class="chip add" id="xmore">+ Something else</button><button class="chip add" id="xedit">Edit my add-ons</button></div><div id="xamt"></div></div>
     <div class="optp" id="pt" hidden><label class="f" for="tm">When did you have it?</label><input class="in" id="tm" type="time" value="${t0}"></div>
     <div class="optp" id="pn" hidden>${notesPicker(notes)}</div>
     ${onMenu ? `<button class="go" id="ok">Add to ${dayWord}</button>`
@@ -2673,6 +2740,7 @@ function logSheet(id, opts = {}) {
     const okm = $('#okm', sh); if (okm) okm.onclick = () => { f.once = false; delete f.removed; f.group = grp; const e = logIt(); done(e, `. It's on your menu in ${grp}`); };
     const mo = $('#mo', sh); if (mo) mo.onclick = () => { f.once = false; delete f.removed; f.group = grp; save(); closeSheet(); render(); toast(`${f.name} is on your menu in ${grp}.`, () => { f.once = true; save(); render(); }, () => foodSheet(f.id), 'Change'); };
     const xm = $('#xmore', sh); if (xm) xm.onclick = () => { const e = logIt(); render(); addToSheet(e.id); };
+    const xe = $('#xedit', sh); if (xe) xe.onclick = () => addonsSheet(() => logSheet(f.id, opts));
     const br = $('#brand', sh); if (br) br.onclick = () => brandSheet(f.id);
     const lbr = $('#lbr', sh); if (lbr) lbr.onclick = ev => { if (ev.target.closest('#lbadd')) return brandSheet(f.id); const b = ev.target.closest('[data-bv]'); if (!b || b.dataset.bv === f.brandId) return; useBrand(f, b.dataset.bv); save(); logSheet(f.id, opts); };
     const ed = $('#ed', sh); if (ed) ed.onclick = () => foodSheet(f.id);
@@ -2805,12 +2873,13 @@ function addToSheet(eid, q) {
     const draw = () => {
       const v = $('#aq', sh).value.trim().toLowerCase();
       const uc = useCounts();
-      const own = v ? searchOwn(v).sort((a, b) => (groupOf(b) === 'Add-ons') - (groupOf(a) === 'Add-ons'))
-        : menuFoods().filter(f => groupOf(f) === 'Add-ons').sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name));
+      const own = v ? searchOwn(v).sort((a, b) => isAddon(b) - isAddon(a))
+        : addonFoods().sort((a, b) => (uc[b.id] || 0) - (uc[a.id] || 0) || a.name.localeCompare(b.name));
       const br = v ? brandOf(v) : null, lh = v ? (br ? br.idx.slice().sort((a, b) => sideRank(LISTP[b]) - sideRank(LISTP[a])) : searchList(v, 10)) : [];
-      $('#ares', sh).innerHTML = !v && own.length ? `<div class="mh" style="margin:6px 2px"><span role="heading" aria-level="2">Your add-ons</span><small>tap one, or search above</small></div><div class="chips">${(!v && own.length > 12 && !allAdd ? own.slice(0, 12) : own).map(f => `<button class="chip" data-pick="${f.id}">${esc(f.name)}<span>${esc(f.usual || '')}</span></button>`).join('')}${!v && own.length > 12 && !allAdd ? `<button class="chip" id="addall">Show all ${own.length}</button>` : ''}</div>` : v ? `<div class="res">${ownHead(own, v)}${own.map(f => `<button class="row" data-pick="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
+      $('#ares', sh).innerHTML = !v && !own.length ? `<p class="note" style="margin:6px 2px">Search above for anything that went with it. Tick "Keep as one of my add-ons" and it shows here next time.</p>` : !v && own.length ? `<div class="mh" style="margin:6px 2px"><span role="heading" aria-level="2">Your add-ons</span><button class="lk" id="aedit" style="min-height:36px;font-size:calc(var(--u)*14)">Edit my add-ons</button></div><div class="chips">${(!v && own.length > 12 && !allAdd ? own.slice(0, 12) : own).map(f => `<button class="chip" data-pick="${f.id}">${esc(f.name)}<span>${esc(f.usual || '')}</span></button>`).join('')}${!v && own.length > 12 && !allAdd ? `<button class="chip" id="addall">Show all ${own.length}</button>` : ''}</div>` : v ? `<div class="res">${ownHead(own, v)}${own.map(f => `<button class="row" data-pick="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}
         ${LIST ? (br ? srcHead(`${esc(br.name)}: all ${lh.length} items`, 'sides first') : listHead(lh.length)) + lh.map(i => `<button class="row" data-pickl="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>` : '';
       const aa = $('#addall', sh); if (aa) aa.onclick = () => { allAdd = true; draw(); };
+      const ae = $('#aedit', sh); if (ae) ae.onclick = () => addonsSheet(() => addToSheet(e.id));
       sh.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => partAmount(e, food(b.dataset.pick), v));
       sh.querySelectorAll('[data-pickl]').forEach(b => b.onclick = () => partAmount(e, ensureListFood(+b.dataset.pickl), v));
     };
@@ -2821,15 +2890,37 @@ function addToSheet(eid, q) {
     const sm = $('#savemenu', sh); if (sm) sm.onclick = () => saveCombo(e);
   }, () => entrySheet(eid));
 }
+// C1: one place to see and change your add-ons: tap one to change its amount or name, × takes it off the list (the food itself stays), + Add one searches
+function addonsSheet(back) {
+  if (back) addonsSheet.back = back;
+  const L = addonFoods().sort((a, b) => a.name.localeCompare(b.name));
+  openSheet(`<h2>My add-ons</h2><p class="sub">Toppings and extras you put on or with other foods. Tap one to change its usual amount or name. × takes it off this list only.</p>
+    <div class="ls">${L.length ? L.map(f => `<div class="row"><button class="prt" data-ao="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')} · ${tileNums(f)}${groupOf(f) !== 'Add-ons' && !f.once ? ` · also in ${esc(groupOf(f))}` : ''}</small></span></button><button class="ic" data-ax="${f.id}" data-yes="Yes, take it off" aria-label="Take ${esc(f.name)} off my add-ons">×</button></div>`).join('') : '<p class="note">None yet.</p>'}</div>
+    <div class="srch" style="margin-top:12px">${icon.srch}<input id="aoq" type="search" placeholder="+ Add one, like brie or maple syrup" autocomplete="off" aria-label="Search for an add-on to keep"></div><div id="aores"></div>
+    <button class="go" id="aodone">Done</button>`, sh => {
+    sh.querySelectorAll('[data-ao]').forEach(b => b.onclick = () => foodSheet(b.dataset.ao));
+    sh.querySelectorAll('[data-ax]').forEach(b => b.onclick = sureFn(b, () => { const f = food(b.dataset.ax); delete f.addon; f.notAddon = true; save(); render(); addonsSheet(); toast(`${f.name} is off your add-ons`, () => { delete f.notAddon; f.addon = true; save(); render(); addonsSheet(); }); }));
+    const keep = f => { f.addon = true; delete f.notAddon; save(); render(); addonsSheet(); toast(`${f.name} is one of your add-ons`); };
+    const draw = () => { const v = $('#aoq', sh).value.trim().toLowerCase(), el = $('#aores', sh); if (!v) { el.innerHTML = ''; return; }
+      const own = searchOwn(v).filter(f => !f.kind && !isAddon(f)), lh = LIST ? searchList(v, 10) : [];
+      el.innerHTML = `<div class="res">${ownHead(own, v)}${own.map(f => `<button class="row" data-ak="${f.id}"><span>${esc(f.name)}<small>${esc(f.usual || '')}</small></span><span class="n">${tileNums(f)}</span></button>`).join('')}${LIST ? listHead(lh.length) + lh.map(i => `<button class="row" data-akl="${i}"><span>${esc(LISTP[i])}<small>${esc(listUsual(i))}</small></span><span class="n">${listNums(i)}</span></button>`).join('') : '<p class="note">Loading the food list...</p>'}</div>`;
+      el.querySelectorAll('[data-ak]').forEach(b => b.onclick = () => keep(food(b.dataset.ak)));
+      el.querySelectorAll('[data-akl]').forEach(b => b.onclick = () => keep(ensureListFood(+b.dataset.akl))); };
+    $('#aoq', sh).oninput = draw; if (!LIST) loadList().then(draw);
+    $('#aodone', sh).onclick = () => { const b = addonsSheet.back; addonsSheet.back = null; if (b) b(); else closeSheet(); };
+  });
+}
 function partAmount(e, f, q) {
   if (!f) return;
   const st = { mult: 1, portion: f.usual || 'usual amount' };
   openSheet(`<h2>${esc(f.name)}</h2><p class="sub">How much went with ${esc(e.name)}?</p>${amountPicker(f, 1, st.portion)}
+    ${isAddon(f) ? '' : `<label class="sw" style="border:0"><span>Keep as one of my add-ons<small style="display:block;color:var(--mut);font-weight:400">It shows with your add-ons next time${groupOf(f) !== 'Add-ons' && !f.once ? `, and stays in ${esc(groupOf(f))} too` : ''}.</small></span><input type="checkbox" id="pkeep"></label>`}
     <button class="go" id="ok">Add it</button><div class="center"><button class="lk" id="back">Back</button></div>`, sh => {
     bindAmount(sh, f, st);
     $('#ok', sh).onclick = () => {
       const p = { foodId: f.id, name: f.name, portion: st.portion, mult: st.mult, cal: f.cal * st.mult, pro: f.pro * st.mult, est: !!(f.est || st.est) };
       if (f.fat != null) p.fat = f.fat * st.mult; if (f.sod != null) p.sod = f.sod * st.mult; if (f.pot != null) p.pot = f.pot * st.mult; if (f.mg != null) p.mg = f.mg * st.mult;
+      const pk = $('#pkeep', sh); if (pk && pk.checked) { f.addon = true; delete f.notAddon; }
       e.parts = e.parts || []; e.parts.push(p); save(); render(); addToSheet(e.id);
     };
     $('#back', sh).onclick = () => addToSheet(e.id, q);
@@ -3139,15 +3230,15 @@ function helpSheet() {
     <p>Not on your menu? <b>Browse foods</b> has everyday foods to tick and add. Every <b>search</b> box looks in three places, with a heading over each: your foods, everyday foods and takeout, and the full food list (about 8,000 foods). Spelling is forgiving. Type a restaurant or brand on its own, like mcdonalds, to see all its items, then add a word to narrow it. Nothing fits? <b>Can't find it?</b> under the results gives you other ways in. After a restaurant item, <b>+ Make it a meal</b> adds a side and a drink.</p>
     <p>When you add a food, <b>Add and keep on my menu</b> puts it on your menu for one tap next time. <b>Just this once</b> adds it to today only; you can still find it by searching.</p>
     <p>Bought a different brand? Open the food and tap <b>Another brand?</b>. Both brands stay under one button, and the one you had last is already picked.</p>
-    <h3 id="hl">Catching up</h3><p>Logging later? Tap <b>Adding something from earlier? Set the time first</b> above Browse foods and pick a time, like Lunch. Everything you add next goes at that time until you tap <b>Back to now</b>. For a past day, use the arrow at the top of Today.</p>
+    <p>Something on top or on the side, like Brie or maple syrup? Tap <b>+ On it or with it</b>. Your add-ons show there to tap. Adding something new? Tick <b>Keep as one of my add-ons</b> and it's there next time. <b>Edit my add-ons</b> lets you change amounts, take one off the list or add one.</p> id="hl">Catching up</h3><p>Logging later? Tap <b>Adding something from earlier? Set the time first</b> above Browse foods and pick a time, like Lunch. Everything you add next goes at that time until you tap <b>Back to now</b>. For a past day, use the arrow at the top of Today.</p>
     <p>Having the same again? Tap <b>Same as yesterday</b> under Today so far, or open a food from an earlier day and tap <b>Have it again today</b>.</p>
     <h3 id="hn">Something new</h3><p>Tap <b>+ Something new</b> and pick the closest:</p><ul><li><b>It came with a label</b>: scan the barcode, or copy the Nutrition Facts box.</li><li><b>I cooked a batch</b>: add up the ingredients once, by searching or pasting the recipe. Then it's one tap.</li><li><b>Build a meal or snack</b>: tick what went in this time, like a smoothie, sandwich or pasta dish.</li><li><b>Made extra?</b> In Build a meal or snack, pick <b>A batch</b> and tick what went in for the whole batch. For a smoothie, the app guesses how many cups it made; check the marks on your blender jug and use − or + to match. Pick how much you're having now, in cups. The rest goes on your menu showing what's left. Tap it for another glass, later or the same day, and pick how much. Tap a glass you logged to change it, and what's left changes too.</li><li><b>Someone else made it</b>: takeout or a dish from a friend. Pick the closest match and a size.</li></ul><p>Only know the calories? Tap <b>I only know the calories</b>.</p>
-    <h3 id="hc">Changing things</h3><p>Tap anything you logged to <b>Change</b> it or <b>Remove from today</b>. To change your menu, tap <b>Edit</b> next to My menu, then tap a food to rename it, move it, <b>Change this food</b> (its numbers), or <b>Take off my menu</b>.</p>
+    <h3 id="hc">Changing things</h3><p>Tap anything you logged to <b>Change</b> it or <b>Remove from today</b>. Removing asks first, in a red box with <b>Yes</b> and <b>Keep it</b>. To change your menu, tap <b>Edit</b> next to My menu, then tap a food to rename it, move it, <b>Change this food</b> (its numbers), or <b>Take off my menu</b>.</p>
     <h3 id="hd">Your day</h3><p>The bars at the top fill as you eat. Gold means you reached the target, and a target is a minimum. Tap a bar to see which foods gave you the most.</p>
     <p><b>Today so far</b> lists the food, drinks and meds you logged, newest first. Output stays on its own tab. A day's page (<b>See the full day</b>, or a day on the <b>Week</b> tab) shows everything: <b>By time</b> puts food, drinks, meds and output in one list, and <b>By kind</b> groups them. It also has fat, sodium and potassium, how to count the day, and a note on how it went.</p>
-    <h3 id="hk">Drinks</h3><p>The <b>Drinks</b> card on Today has quick buttons, with a cup size and the time. Bought a new drink, like an electrolyte mix? Tap <b>+ New drink</b> and copy its label once; it becomes its own button.</p>
+    <h3 id="hk">Drinks</h3><p>The <b>Drinks</b> card on Today has quick buttons, with a cup size and the time. Bought a new drink, like an electrolyte mix? Tap <b>+ New drink</b> and copy its label once; it becomes its own button. Pop, juice or milk? <b>Search drinks</b> finds them in the food list, and they count toward both your drinks and your calories.</p>
     <h3 id="hm">Meds and supplements</h3><p>Set up your list in Settings, under <b>My meds and supplements</b>: name each one once, and say whether you take it as needed or every day at set times. As-needed ones get a button on the <b>Meds and supplements</b> card on Today. Daily ones show on each day and count as taken on their own (tap <b>Skip</b> if you didn't take one), or, if you choose, only when you tap <b>Taken</b>. It's a record only: the app can't send reminders.</p>
-    <h3 id="ho">Output</h3><p>For people with an ostomy. On the <b>Output</b> tab, tap the consistency. A form opens with the time filled in; nothing saves until you tap <b>Save</b>. After saving, the form stays open so you can add the next one, which helps when catching up at the end of a day.</p>
+    <h3 id="ho">Output</h3><p>For people with an ostomy. On the <b>Output</b> tab, tap the consistency. A form opens with the time filled in; nothing saves until you tap <b>Save</b>. Then you see <b>Saved</b> with one big <b>Done</b>. Catching up at the end of a day? Tap <b>Log another emptying</b> under it.</p>
     <h3 id="hw">Weight</h3><p>Log it from the <b>Week</b> tab or from any day's page. Once a week is plenty. The trend shows on Week and Patterns.</p>
     <h3 id="hp">Patterns</h3><p>Worked out on your phone from your diary. <b>How the weeks went</b> sums up targets, drinks, output and weight. <b>Worth noticing</b> has casual notes. With Output on, <b>What might matter</b> lists foods, drinks and meds that output tends to be thicker or thinner after. They're hints, not proof. <b>My last 2 weeks</b> puts it all on one screen to show someone or copy as text.</p>
     <h3 id="hs">Settings and backup</h3><p>Tap the gear at the top. <b>What I track</b> comes first: food is always on, and drinks, meds, output, magnesium and weight are optional. Your targets, a target helper and reminders to eat are there too.</p>
@@ -3413,6 +3504,7 @@ app.addEventListener('click', e => {
     const nd = { id: uid(), date: day, type: t.id, ml: ld.ml, count: ld.count || 1, time: defTime() }; if (ld.name && t.ask) nd.name = ld.name; Object.assign(nd, drinkNums(t, nd));
     S.drinks.push(nd); save(); render(); toast(`Added ${drinkName(nd)}, ${mlText(nd.ml)}`, () => { S.drinks = S.drinks.filter(x => x.id !== nd.id); save(); render(); }, () => drinkSheet(null, nd.id), 'Change'); }
   else if (act === 'newDrink') drinkTypeSheet(null, id => drinkSheet(id));
+  else if (act === 'drinkFind') drinkFindSheet();
   else if (act === 'addPreset') { if (S.sample) clearSample(); addFoodsFrom(JSON.stringify(PRESET), { set textContent(v) { toast(v); } }); S.presetAdded = true; save(); render(); }
   else if (act === 'clearSample') clearSample();
   else if (act === 'oftenHide' || act === 'oftenShow') { S.oftenHide = act === 'oftenHide'; save(); render(); }
