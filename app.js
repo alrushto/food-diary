@@ -187,6 +187,21 @@ const icon = {
 const ABOUT = '<div class="about"><b>Every bite counts.</b><p>For anyone who needs to eat more, not less: through treatment, after surgery, with an ostomy, or while building back strength. Log what you eat and drink, and watch each bite add up toward your own daily targets. Everything stays on your phone.</p></div>';
 // a second step to confirm anything that hides, clears or removes (A, 2026-12-09). D1 (A, 2026-12-15): the old red "Sure? Tap again" was too easy to miss,
 // so the first tap opens a red box right there, "Remove from today?" with "Yes, remove from today" and "Keep it". It waits until one is picked.
+/* K1 (A, 2026-12-16): "Does this look right?" When one thing adds more than about a third of the day's calorie target
+   (at least 700 cal), or over 1,000 cal with no target, the add button asks once before adding. Quiet the rest of the time. */
+function bigMsg(cal, date = day) { const t = targetFor(date), thr = t && t.cal > 0 ? Math.max(t.cal * 0.35, 700) : 1000; if (!(cal > thr)) return null;
+  const sh = t && t.cal > 0 ? cal / t.cal : null;
+  return `${fmt(cal)} cal. ${sh == null ? 'That\'s more than most full meals.' : sh >= 1 ? `That's more than your whole day's target of ${fmt(t.cal)}.` : sh >= 0.6 ? `That's most of your day's ${fmt(t.cal)}.` : `That's about ${Math.round(sh * 100)}% of your day's ${fmt(t.cal)}.`}`; }
+function bigCheck(sh, btn, calFn, what = '', yes = 'It\'s right, add it') { if (!btn) return; const orig = btn.onclick;
+  btn.onclick = ev => { if (btn.dataset.bigok) { delete btn.dataset.bigok; return orig.call(btn, ev); }
+    const m = bigMsg(calFn()); if (!m) return orig.call(btn, ev);
+    sh.querySelectorAll('.bigbox').forEach(b => b.remove());
+    const box = document.createElement('div'); box.className = 'bigbox'; box.setAttribute('role', 'alert');
+    box.innerHTML = `<b>Does this look right?</b><span>${esc(m)} ${esc(what)}</span><span class="sbb"><button type="button" class="bby">${esc(yes)}</button><button type="button" class="bbn">Let me fix it</button></span>`;
+    const host = btn.closest('.stick') || btn; host.before(box); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    box.querySelector('.bby').onclick = () => { box.remove(); btn.dataset.bigok = '1'; btn.click(); };
+    box.querySelector('.bbn').onclick = () => { box.remove(); sh.scrollTo({ top: 0, behavior: 'smooth' }); }; }; }
+const bigNote = (cal, date) => { const m = bigMsg(cal, date); return m ? ` That's ${m.replace(/^That's /, '').replace(/^([\d,]+ cal)\. That's/, '$1,')} Tap Change if that's not right.` : ''; };
 function armSure(btn) {
   if (btn.dataset.armed) { delete btn.dataset.armed; return true; }
   document.querySelectorAll('.surebox').forEach(b => b._keep && b._keep());
@@ -773,14 +788,14 @@ function howMuchSheet(x) {
   const st = { mult: 1, label: AM[1][0], keep: 'menu', group: x.group || guessGroup({ name: x.name }) };
   const isToday = day === todayStr();
   const sumH = () => `<b>${fmt(x.cal * st.mult)} cal · ${fmt1(x.pro * st.mult)} g protein</b><span>${esc(st.label)}${x.recipe ? '' : st.mult !== 1 ? ` (${fmt1(st.mult)} × ${esc(x.serving)})` : ` (${esc(x.serving)})`}</span>`;
-  openSheet(`<h2>${esc(x.name)}</h2>${whenBar('htm', defTime(), { ask: 'When did you have it?' })}<p class="sub">How much did you have? ${x.recipe ? `The whole batch makes ${fmt1(x.per)} servings.` : `One serving is ${esc(x.serving)}.`}</p>
+  openSheet(`<h2>${esc(x.name)}</h2>${whenBar('htm', defTime(), { ask: 'When did you have it?' })}<p class="sub">How much did you have? ${x.recipe ? `The whole batch makes ${fmt1(x.per)} servings, so one serving is ${esc(oneOf(x.per))}.` : `One serving is ${esc(x.serving)}.`}</p>
     <div class="sum big" id="hsum">${sumH()}</div>
     <div class="chips" id="ham">${AM.map(([l, m], i) => `<button class="chip" data-hm="${i}" aria-pressed="${i === 1}">${esc(l)}</button>`).join('')}<button class="chip add" data-hm="own">My own amount</button></div>
     <div id="hown" hidden><div class="two"><div><label class="f" for="hon">Call it</label><input class="in" id="hon" placeholder="e.g. a bowl, a slice"></div><div><label class="f" for="hox">How many servings is that?</label><input class="in" id="hox" inputmode="decimal" placeholder="e.g. 1.5"></div></div><p class="note" style="margin:4px 2px 0">Saved with the food, so next time it's one tap.</p></div>
     <label class="f">Keep it</label><div class="seg" id="hkeep"><button data-k="once" aria-pressed="false">Just this once</button><button data-k="few" aria-pressed="false">For a few days</button><button data-k="menu" aria-pressed="true">Keep on my menu</button></div>
     <p class="note" id="hkn" style="margin:4px 2px 0"></p>
     <div id="hgrp"></div>
-    <button class="go" id="hok">${esc(addKeep(isToday ? 'today' : shortDate(day)))}</button>
+    <div class="stick"><button class="go" id="hok">${esc(addKeep(isToday ? 'today' : shortDate(day)))}</button></div>
     <button class="go alt" id="hsave">Just keep it on my menu<small style="display:block;font-weight:400;font-size:calc(var(--u)*12.5);color:var(--mut)">Not added to ${isToday ? 'today' : 'this day'}. Handy for things you keep on hand, like protein powder.</small></button>
     <div class="foot"><button class="lk" id="hback">Back to the ${x.recipe ? 'recipe' : 'label'}</button></div>`, sh => {
     const kn = () => { const ok = $('#hok', sh), dw = isToday ? 'today' : shortDate(day); ok.textContent = st.keep === 'once' ? `Add to ${dw}` : st.keep === 'few' ? `${addKeep(dw)} for 5 days` : addKeep(dw); $('#hsave', sh).style.display = st.keep === 'once' ? 'none' : '';
@@ -803,6 +818,7 @@ function howMuchSheet(x) {
       if (st.keep === 'once') f.once = true; if (st.keep === 'few') f.until = addDays(todayStr(), 5);
       S.foods.push(f); return f; };
     $('#hok', sh).onclick = () => { const f = make(), e = makeEntry(f, st.mult, st.mult === 1 ? f.usual : st.label, day, $('#htm', sh).value || defTime()); S.log.push(e); save(); query = ''; closeSheet(); render();
+    bigCheck(sh, $('#hok', sh), () => x.cal * st.mult, x.recipe ? 'Check how many servings the batch makes, or how much you had.' : 'Check the amount.');
       toast(`Added ${f.name}${st.keep === 'once' ? '' : st.keep === 'few' ? '. On your menu for 5 days' : `. On your menu in ${st.group}`}`, () => { S.log = S.log.filter(y => y.id !== e.id); S.foods = S.foods.filter(y => y.id !== f.id); save(); render(); }, () => entrySheet(e.id), 'Change'); };
     $('#hsave', sh).onclick = () => { if (st.keep === 'once') st.keep = 'menu'; const f = make(); save(); query = ''; closeSheet(); render(); toast(`${f.name} is on your menu in ${st.group}.`, () => { S.foods = S.foods.filter(y => y.id !== f.id); save(); render(); }); };
     $('#hback', sh).onclick = () => x.recipe ? recipeSheet() : labelSheet({ name: x.name, serving: x.serving, cal: x.cal, fat: x.fat ?? '', sod: x.sod ?? '', pot: x.pot ?? '', pro: x.pro, mg: x.mg ?? '', per: x.per ?? '', off: x.off, code: x.code, group: x.group });
@@ -831,12 +847,13 @@ function quickNumbers(name = '') {
   openSheet(`<h2>Just the numbers</h2>${whenBar('qt', defTime(), { ask: 'When did you have it?' })}<p class="sub">For when you only know roughly, like a restaurant meal that showed its calories. It's counted today and marked as an estimate. It isn't added to your menu.</p>
     <label class="f" for="qn">What was it? (optional)</label><input class="in" id="qn" value="${esc(name)}" placeholder="e.g. Restaurant pasta">
     <div class="two"><div><label class="f" for="qc">Calories</label><input class="in" id="qc" inputmode="decimal" placeholder="e.g. 400"></div><div><label class="f" for="qp">Protein (g)</label><input class="in" id="qp" inputmode="decimal" placeholder="e.g. 15"></div></div>
-    <p class="err" id="qerr" role="alert"></p><button class="go" id="qok">Add to ${day === todayStr() ? 'today' : esc(shortDate(day))}</button>`, sh => {
+    <p class="err" id="qerr" role="alert"></p><div class="stick"><button class="go" id="qok">Add to ${day === todayStr() ? 'today' : esc(shortDate(day))}</button></div>`, sh => {
     $('#qok', sh).onclick = () => { const c = num($('#qc', sh).value), p = num($('#qp', sh).value);
       if (!(c >= 0)) return $('#qerr', sh).textContent = 'Add the calories, your best guess is fine.';
       const nm = $('#qn', sh).value.trim().slice(0, 80) || 'Quick add';
       const e = { id: uid(), date: day, time: $('#qt', sh).value || defTime(), foodId: null, name: nm, portion: 'just the numbers', mult: 1, cal: c, pro: p >= 0 ? p : 0, est: true, notes: [], quick: true };
       S.log.push(e); save(); query = ''; closeSheet(); render(); toast(`Added ${nm}`, () => { S.log = S.log.filter(y => y.id !== e.id); save(); render(); }, () => changeEntry(e.id), 'Change'); };
+    bigCheck(sh, $('#qok', sh), () => num($('#qc', sh).value) || 0, 'Check the calories.');
   });
 }
 
@@ -1168,7 +1185,7 @@ function drinkSheet(typeId, id, draft) {
     <div class="sum" id="dnum" style="display:${nums() ? 'block' : 'none'}">${nums()}</div>
     <p class="err" id="derr" role="alert"></p>
     ${!d0 && t.fromList && t.hidden ? `<label class="sw" style="border:0"><span>Keep it as a button in Drinks<small style="display:block;color:var(--mut);font-weight:400">One tap next time</small></span><input type="checkbox" id="dkeep"></label>` : ''}
-    <button class="go" id="dok">${d0 ? 'Save changes' : 'Add drink'}</button>
+    <div class="stick"><button class="go" id="dok">${d0 ? 'Save changes' : 'Add drink'}</button></div>
     ${t.source ? `<p class="note">Numbers: ${esc(t.source.trim().replace(/([^.!?])$/, '$1.'))} You can change them in Settings, under "My drink buttons".</p>` : ''}`, sh => {
     const upd = () => { const el = $('#dnum', sh), h = nums(); el.innerHTML = h; el.style.display = h ? 'block' : 'none'; };
     $('#dsz', sh).onclick = ev => { const b = ev.target.closest('[data-ml]'); if (!b) return; sh.querySelectorAll('[data-ml]').forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -1186,6 +1203,7 @@ function drinkSheet(typeId, id, draft) {
       const nd = { id: uid(), date: day, ...d }; S.drinks.push(nd); save(); closeSheet(); render();
       toast(`Added ${drinkName(nd)}, ${mlText(nd.ml)}`, () => { S.drinks = S.drinks.filter(x => x.id !== nd.id); save(); render(); }, () => drinkSheet(null, nd.id), 'Change');
     };
+    if (d0) whenSaves(sh, 'dtm', v => { d0.time = v; d.time = v; });
     const df = $('#dfind', sh); if (df) df.onclick = () => drinkFindSheet(($('#dn', sh).value || '').trim());
     const dx = $('#dex', sh); if (dx) dx.onclick = ev => {
       const keepDraft = () => { d.time = $('#dtm', sh).value || d.time; if (t.ask) d.name = ($('#dn', sh).value || '').trim(); return d; };
@@ -1645,8 +1663,8 @@ function outAddSheet(start = {}, done = [], savedView = false) {
 function outputSheet(id) {
   const o0 = S.outputs.find(x => x.id === id); if (!o0) return;
   const o = { ...o0 };
-  openSheet(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>Emptying</h2><button class="lk red" id="odel" style="flex:none;padding-top:2px">Remove</button></div><p class="sub">${esc(longDate(o.date))}</p>${outputForm(o, 's-')}<button class="go" id="ook">Save changes</button>`, sh => {
-    const get = bindOutputForm(sh, o, 's-');
+  openSheet(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>Emptying</h2><button class="lk red" id="odel" style="flex:none;padding-top:2px">Remove</button></div><p class="sub">${esc(longDate(o.date))}</p>${outputForm(o, 's-')}<div class="stick"><button class="go" id="ook">Save changes</button></div>`, sh => {
+    const get = bindOutputForm(sh, o, 's-'); whenSaves(sh, 's-otm', v => { o0.time = v; o.time = v; });
     $('#ook', sh).onclick = () => { if (!get()) return; Object.assign(o0, o); save(); closeSheet(); render(); toast('Saved'); };
     { const od = $('#odel', sh); od.onclick = sureFn(od, () => { const i = S.outputs.indexOf(o0); S.outputs.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.outputs.splice(i, 0, o0); save(); render(); }); }); }
   });
@@ -1754,8 +1772,9 @@ function medSheet(id, typeId) {
   openSheet(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>${act ? esc(m.name) : 'Took ' + esc(m.name)}</h2>${e0 ? (e0.plan ? '<button class="lk" id="mdun" style="flex:none;padding-top:2px">Undo</button>' : '<button class="lk red" id="mddel" style="flex:none;padding-top:2px">Remove</button>') : ''}</div>${whenBar('mdt', m.time, { date: m.date })}
     ${act ? minsField('mdmin', m.unit === 'min' ? m.amt : null) : medAmtFields('md', m.amt, m.unit)}
     <label class="f" for="mdn">Note (optional)</label><input class="in" id="mdn" value="${esc(m.note || '')}" placeholder="Anything worth remembering">
-    <p class="err" id="mderr" role="alert"></p><button class="go" id="mdok">${e0 ? 'Save changes' : act ? 'Done' : 'Save'}</button>`, sh => {
+    <p class="err" id="mderr" role="alert"></p><div class="stick"><button class="go" id="mdok">${e0 ? 'Save changes' : act ? 'Done' : 'Save'}</button></div>`, sh => {
     if (!act) medAmtBind(sh, 'md');
+    if (e0) whenSaves(sh, 'mdt', v => { e0.time = v; m.time = v; });
     $('#mdok', sh).onclick = () => {
       if (act) { const mn = minsRead($('#mdmin', sh)); if (mn != null || !e0 || e0.unit === 'min') { m.amt = mn; m.unit = 'min'; } }
       else {
@@ -1827,7 +1846,7 @@ function medQuickSheet() {
     <label class="f">What is it?</label>${kindSeg('mqk', st.kind)}
     <label class="f" for="mqname" id="mqnl">What did you take?</label><input class="in" id="mqname" maxlength="40" placeholder="e.g. Imodium, B12">
     <div id="mqa">${amtHtml()}</div>
-    <p class="err" id="mqerr" role="alert"></p><button class="go" id="mqok">Save</button>`, sh => {
+    <p class="err" id="mqerr" role="alert"></p><div class="stick"><button class="go" id="mqok">Save</button></div>`, sh => {
     const n = $('#mqname', sh); setTimeout(() => n.focus(), 50); medAmtBind(sh, 'mq');
     $('#mqk', sh).onclick = ev => { const b = ev.target.closest('[data-k]'); if (!b) return; st.kind = b.dataset.k; sh.querySelectorAll('#mqk [data-k]').forEach(x => x.setAttribute('aria-pressed', x === b));
       $('#mqnl', sh).textContent = st.kind === 'act' ? 'What did you do?' : 'What did you take?'; n.placeholder = st.kind === 'act' ? 'e.g. Walk, physio' : st.kind === 'supp' ? 'e.g. B12, psyllium' : 'e.g. Imodium';
@@ -1984,7 +2003,7 @@ function logSnack(id, again) {
   const e = { id: uid(), date: day, time: defTime(), foodId: 'snack:' + x.id, name: x.name, portion: x.parts.length ? x.parts.map(p => `${p.portion} ${p.name.toLowerCase()}`).join(' + ') : '2', mult: 1, cal: x.cal, pro: x.pro, est: !!x.est, notes: [] };
   if (x.fat != null) e.fat = x.fat; if (x.parts.length) { e.sod = x.sod; e.pot = x.pot; if (x.parts.every(p => p.mg != null)) e.mg = x.mg; }
   S.log.push(e); save(); lastQuick = { id: 'snack:' + id, eid: e.id, at: Date.now() }; render();
-  toast(`Added ${x.name} at ${time12(e.time)}`, () => { S.log = S.log.filter(y => y.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change');
+  toast(`Added ${x.name} at ${time12(e.time)}.${bigNote(e.cal, e.date)}`, () => { S.log = S.log.filter(y => y.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change');
 }
 const snackCard = x => `<button data-snack="${x.id}"><b>${esc(x.name)}</b><small>${esc(x.how)}</small><span><em class="ec">${x.est ? '~' : ''}${fmt(x.cal)} cal</em> · <em class="ep">${fmt(x.pro)} g protein</em></span></button>`;
 function boostRow(tg, t) {
@@ -2357,7 +2376,7 @@ function buildSheet(bid, eid, draft) {
     const fr = $('#smfresh', sh); if (fr) fr.onclick = sureFn(fr, () => { S.bDraft = null; save(); buildSheet(bid, eid); });
     $('#smname', sh).oninput = ev => { st.name = ev.target.value; keepDraft(); };
     const sl = $('#smlast', sh); if (sl) sl.onclick = () => { st.parts = lastParts(); sl.remove(); redraw(); };
-    $('#tm', sh).onchange = ev => st.time = ev.target.value || st.time;
+    $('#tm', sh).onchange = ev => st.time = ev.target.value || st.time; if (e) whenSaves(sh, 'tm', v => { e.time = v; });
     $('#smb', sh).onclick = ev => {
       const o = ev.target.closest('[data-other]'); if (o) { st.time = $('#tm', sh).value || st.time; return buildPick(bid, eid, st, o.dataset.other); }
       const b = ev.target.closest('[data-k]'); if (!b) return;
@@ -2394,6 +2413,7 @@ function buildSheet(bid, eid, draft) {
       const ne = { id: uid(), date: day, time: t, foodId: sf.id, kind: bid, name: st.batch && st.name.trim() ? st.name.trim() : B.name, portion: st.batch ? 'all of the batch' : '1 ' + B.what, mult: 1, cal: 0, pro: 0, est: false, notes: [], parts: st.parts };
       S.log.push(ne); save(); closeSheet(); render(); if (st.combo) saveBuildCombo(ne, st.combo, st.group); else toast(`${ne.name} added${reg ? `. The recipe is saved as ${reg.name}.` : ''}`, () => { S.log = S.log.filter(x => x.id !== ne.id); if (reg && reg.isNew) S.foods = S.foods.filter(x => x.id !== reg.id); save(); render(); }, () => changeEntry(ne.id), 'Change');
     };
+    bigCheck(sh, $('#ok', sh), () => st.parts.reduce((a, p) => a + (p.cal || 0), 0) * (st.batch && !e ? st.share : 1), st.batch && !e ? 'Check how much you\'re having now, and the amounts for the whole batch.' : 'Check the amounts.', e ? 'It\'s right, save it' : undefined);
     $('#savecombo', sh).onclick = () => { st.combo = ($('#smname', sh).value || '').trim() || true; $('#ok', sh).onclick(); st.combo = false; };
     const d = $('#del', sh); if (d) d.onclick = sureFn(d, () => { const i = S.log.indexOf(e), copy = e; S.log.splice(i, 1); save(); closeSheet(); render(); toast('Removed', () => { S.log.splice(i, 0, copy); save(); render(); }); });
   });
@@ -2641,7 +2661,7 @@ function quickLog(id, again) {
     return toast(`${f.name} is already on ${day === todayStr() ? 'today' : 'this day'}. You added it ${agoText(lastQuick.at)}. Add another?`, null, () => quickLog(id, true), 'Add another', [['Change it', () => entrySheet(was)]]); }
   const mu = myUsual(f), e = makeEntry(f, mu ? mu.mult : 1, mu ? mu.name : f.usual || 'usual amount', day, defTime());
   S.log.push(e); save(); query = ''; lastQuick = { id, eid: e.id, at: Date.now() }; markAdded(id); render();
-  toast(`Added ${e.name} at ${time12(e.time)}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change', mealMore(e));
+  toast(`Added ${e.name} at ${time12(e.time)}.${bigNote(e.cal, e.date)}`, () => { S.log = S.log.filter(x => x.id !== e.id); save(); render(); }, () => entrySheet(e.id), 'Change', mealMore(e));
 }
 
 /* ---------- keep the keyboard and VoiceOver in place when the page redraws ---------- */
@@ -2864,6 +2884,10 @@ document.addEventListener('click', ev => { const b = ev.target.closest && ev.tar
 const whenSync = ev => { const i = ev.target; if (!i.matches || !i.matches('.whenbar input[type=time]')) return; const w = i.closest('.whenbar');
   w.querySelector('.wbv').innerHTML = whenText(i.value, w.dataset.wbd); };
 document.addEventListener('input', whenSync); document.addEventListener('change', whenSync);
+// A, 2026-12-16: in a window for something already logged, a new time is saved as soon as it's picked, so closing the window can't lose it
+function whenSaves(sh, id, apply) { const i = $('#' + id, sh); if (!i) return;
+  i.addEventListener('change', () => { if (!i.value) return; apply(i.value); save(); render();
+    setTimeout(() => { const w = i.closest('.whenbar'); if (w) w.querySelector('.wbv').innerHTML = whenText(i.value, w.dataset.wbd) + ' <span class="wbs">· saved</span>'; }, 0); }); }
 
 // B1: one "my usual" version of a food. When the brand changes, copy the new label in here.
 // D1 (A, 2026-12-10): one food can hold several brands. f.brands = [{id, brand, usual, cal, pro, ...}], f.brandId = the one in use.
@@ -2950,8 +2974,8 @@ function logSheet(id, opts = {}) {
     ${optToggles([...(groupOf(f) !== 'Add-ons' ? [['tgx', '+ On it or with it']] : []), ['tgn', '+ Note']])}
     <div class="optp" id="px" hidden><div class="chips" id="xon">${xOn.map(a => `<button class="chip" data-x="${a.id}" aria-pressed="false">${esc(a.name)}</button>`).join('')}<button class="chip add" id="xmore">+ Something else</button><button class="chip add" id="xedit">Edit my add-ons</button></div><div id="xamt"></div></div>
     <div class="optp" id="pn" hidden>${notesPicker(notes)}</div>
-    ${onMenu ? `<button class="go" id="ok">Add to ${dayWord}</button>`
-      : `<button class="go" id="okm">${addKeep(dayWord)}</button><button class="go alt" id="ok" style="margin-top:8px">Just this once</button><p class="note" style="margin:6px 2px 0">"Keep on my menu" puts it in ${esc(grp)} for one tap next time. "Just this once" is for one-offs, like a pat of butter.</p>`}
+    ${onMenu ? `<div class="stick"><button class="go" id="ok">Add to ${dayWord}</button></div>`
+      : `<div class="stick"><button class="go" id="okm">${addKeep(dayWord)}</button><button class="go alt" id="ok" style="margin-top:8px">Just this once</button></div><p class="note" style="margin:6px 2px 0">"Keep on my menu" puts it in ${esc(grp)} for one tap next time. "Just this once" is for one-offs, like a pat of butter.</p>`}
     <div class="foot">${opts.menuOnly || !onMenu ? `<button class="lk" id="mo">Just keep it on my menu</button>` : ''}${f.recipe || f.src === 'recipe' ? `<button class="lk" id="edr">Change the ingredients</button>` : ''}${f.src === 'usda' ? '' : `<button class="lk" id="ed">Change this food</button>`}</div>
     ${f.src === 'usda' ? `<p class="note center" style="margin:0">Numbers from the USDA food list${f.srcName && f.srcName !== f.name ? `, where it's called "${esc(f.srcName)}"` : ''}.</p>` : ''}`, sh => {
     bindAmount(sh, f, st); bindNotes(sh, notes);
@@ -2979,6 +3003,8 @@ function logSheet(id, opts = {}) {
     const lbr = $('#lbr', sh); if (lbr) lbr.onclick = ev => { if (ev.target.closest('#lbadd')) return brandSheet(f.id); const b = ev.target.closest('[data-bv]'); if (!b || b.dataset.bv === f.brandId) return; useBrand(f, b.dataset.bv); save(); logSheet(f.id, opts); };
     const ed = $('#ed', sh); if (ed) ed.onclick = () => foodSheet(f.id);
     const edr = $('#edr', sh); if (edr) edr.onclick = () => editRecipe(f.id);
+    const xCal = () => f.cal * st.mult + extras.reduce((a, x) => a + x.f.cal * x.mult, 0);
+    bigCheck(sh, $('#ok', sh), xCal, 'Check the amount, or whether the numbers are for one serving.'); bigCheck(sh, $('#okm', sh), xCal, 'Check the amount, or whether the numbers are for one serving.');
     const ma = $('#myamt', sh); if (ma) ma.onclick = () => { const tm = $('#tm', sh).value; ownAmountSheet(f.id, name => logSheet(f.id, { ...opts, pick: name, time: tm })); };
   });
 }
@@ -3076,7 +3102,7 @@ function glassSheet(fid, eid) {
     ${cups ? `<div id="gset">${glassSetter(false)}</div>` : ''}
     ${optToggles([['tgn', notes.length ? `Notes (${notes.length})` : '+ Note', notes.length]])}
     <div class="optp" id="pn" ${notes.length ? '' : 'hidden'}>${notesPicker(notes)}</div>
-    <button class="go" id="gok">${e ? 'Save changes' : `Add to ${isToday ? 'today' : esc(shortDate(day))}`}</button>
+    <div class="stick"><button class="go" id="gok">${e ? 'Save changes' : `Add to ${isToday ? 'today' : esc(shortDate(day))}`}</button></div>
     ${cups ? `<details class="more" style="margin-top:10px"><summary>The batch made a different amount?</summary><p class="note" style="margin:6px 2px">${f.cupsSure ? 'Set from your jug.' : 'This was a guess from what went in.'} Fix it here and every glass from this batch is worked out again.</p><div class="cupset"><button class="chip" data-bc="-1" aria-label="A quarter cup less">−</button><b id="gbc">${cupsWord(cups)}</b><button class="chip" data-bc="1" aria-label="A quarter cup more">+</button></div></details>` : ''}
     <div class="foot">${e ? `<button class="lk red" id="gdel">Remove from ${isToday ? 'today' : 'this day'}</button>` : `<button class="lk" id="gend">Take it off my menu</button>`}</div>
     <p class="note center" style="margin:6px 0 0">${esc(f.source || '')}</p>`, sh => {
@@ -3094,6 +3120,8 @@ function glassSheet(fid, eid) {
       S.log.push(n); save(); query = ''; closeSheet(); markAdded(f.id); render();
       toast(`Added ${cups && st.cupsHad != null ? cupsWord(st.cupsHad) + ' of ' : ''}${f.name}. ${leftOf(f) < 0.02 ? 'That finishes the batch.' : batchTileSub(f).replace(/, until.*$/, '') + '.'}`, () => { S.log = S.log.filter(x => x.id !== n.id); save(); render(); }, () => glassSheet(f.id, n.id), 'Change');
     };
+    bigCheck(sh, $('#gok', sh), () => f.cal * st.mult, 'Check how much you had.', e ? 'It\'s right, save it' : undefined);
+    if (e) whenSaves(sh, 'tm', v => { e.time = v; st.time = v; });
     const dl = $('#gdel', sh); if (dl) dl.onclick = sureFn(dl, () => { const i = S.log.indexOf(e); S.log.splice(i, 1); save(); closeSheet(); render(); toast(`Removed ${e.name}`, () => { S.log.splice(i, 0, e); save(); render(); }); });
     const en = $('#gend', sh); if (en) en.onclick = sureFn(en, () => { const was = f.until; f.until = addDays(todayStr(), -1); save(); closeSheet(); render(); toast(`${f.name} is off your menu. Glasses you logged stay in your diary.`, () => { f.until = was; save(); render(); }); });
   });
@@ -3116,12 +3144,13 @@ function entrySheet(eid) {
     ${parts.length ? `<label class="f">With it</label><div class="ls">${parts.map((p, i) => `<div class="row"><button class="prt" data-ep="${i}"><span>${esc(p.name)}<small>${esc(p.portion)} · ${fmt(p.cal)} cal · ${fmt1(p.pro)} g · <b>change</b></small></span></button><button class="ic" data-rp="${i}" aria-label="Take off ${esc(p.name)}">×</button></div>`).join('')}</div>` : ''}
     ${optToggles([['addto', '+ On it or with it'], ['tgn', notes.length ? `Notes (${notes.length})` : '+ Note', notes.length]])}
     <div class="optp" id="pn" ${notes.length ? '' : 'hidden'}>${notesPicker(notes)}</div>
-    <button class="go" id="ok">Save changes</button>
+    <div class="stick"><button class="go" id="ok">Save changes</button></div>
     <div class="foot">${food(e.foodId) && !food(e.foodId).kind ? '<button class="lk" id="brand">Different brand?</button>' : ''}${parts.length ? '<button class="lk" id="savemenu">Keep this combination on my menu</button>' : ''}${e.date !== todayStr() ? '<button class="lk" id="again1">Have it again today</button>' : ''}<button class="lk red" id="del">Remove from ${e.date === todayStr() ? 'today' : 'this day'}</button></div>`, sh => {
     const ag = $('#again1', sh); if (ag) ag.onclick = () => { const c = copyEntry(e, todayStr(), nowTime()); S.log.push(c); save(); closeSheet(); render(); toast(`Added ${e.name} to today`, () => { S.log = S.log.filter(x => x.id !== c.id); save(); render(); }, () => changeEntry(c.id), 'Change'); };
     bindAmount(sh, f, st); bindNotes(sh, notes);
     wireToggle(sh, 'tgn', 'pn');
     const ma = $('#myamt', sh); if (ma) ma.onclick = () => { keep(); save(); ownAmountSheet(e.foodId, () => entrySheet(e.id)); };
+    whenSaves(sh, 'tm', v => { e.time = v; });
     const keep = () => { Object.assign(e, { mult: st.mult, portion: st.portion, cal: f.cal * st.mult, pro: f.pro * st.mult, time: $('#tm', sh).value || e.time, notes, est: !!(f.est || st.est) }); if (f.fat != null) e.fat = f.fat * st.mult; if (f.sod != null) e.sod = f.sod * st.mult; if (f.pot != null) e.pot = f.pot * st.mult; if (f.mg != null) e.mg = f.mg * st.mult; save(); };
     $('#addto', sh).onclick = () => { keep(); addToSheet(e.id); };
     sh.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { keep(); e.parts.splice(+b.dataset.rp, 1); save(); render(); entrySheet(e.id); });
@@ -3129,6 +3158,7 @@ function entrySheet(eid) {
     const sm = $('#savemenu', sh); if (sm) sm.onclick = () => { keep(); saveCombo(e); };
     const br = $('#brand', sh); if (br) br.onclick = () => { keep(); brandSheet(e.foodId, e.id); };
     $('#ok', sh).onclick = () => { keep(); closeSheet(); render(); toast('Saved'); };
+    bigCheck(sh, $('#ok', sh), () => f.cal * st.mult + parts.reduce((a, p) => a + (p.cal || 0), 0), 'Check the amount.', 'It\'s right, save it');
     { const dl = $('#del', sh); dl.onclick = sureFn(dl, () => { const i = S.log.indexOf(e); S.log.splice(i, 1); save(); closeSheet(); render(); toast(`Removed ${e.name}`, () => { S.log.splice(i, 0, e); save(); render(); }); }); }
   });
 }
@@ -3205,6 +3235,10 @@ let recipeDraft = null;
 // open a saved homemade food's ingredients to change them (add a forgotten one, fix an amount)
 function editRecipe(id) { const f = food(id); if (!f) return; const rc = f.recipe || {};
   recipeDraft = { name: f.name, servings: String(rc.servings || ''), items: JSON.parse(JSON.stringify(rc.items || [])), editId: f.id }; recipeSheet(); }
+// L1 (A, 2026-12-16): one serving in kitchen words, like "⅛ of the whole dish"
+const oneOf = n => { const F = { 1: 'the whole dish', 2: '½ of the dish', 3: '⅓ of the dish', 4: '¼ of the dish', 5: '⅕ of the dish', 6: '⅙ of the dish', 8: '⅛ of the dish' };
+  return Number.isInteger(n) ? (F[n] || `1/${n} of the dish`) : `1 of about ${fmt1(n)} servings`; };
+const servLine = (cal, pro, n) => n > 0 ? `One serving is ${oneOf(n)}: ${fmt(cal / n)} cal · ${fmt1(pro / n)} g protein` : '';
 function recipeSheet(name) {
   if (name !== undefined && recipeDraft && recipeDraft.editId) recipeDraft = null;
   const r = recipeDraft = recipeDraft || { name: name || '', servings: '', items: [] }, ed = r.editId && food(r.editId);
@@ -3214,7 +3248,7 @@ function recipeSheet(name) {
     <label class="f" for="rs">How many servings does it make?</label><input class="in" id="rs" inputmode="decimal" value="${esc(r.servings)}" placeholder="e.g. 6" style="max-width:140px">
     <label class="f">Ingredients</label>
     <div class="sum" style="display:block">${r.items.length ? r.items.map((p, i) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:400"><span>${esc(p.name)}, ${esc(p.portion)}</span><button class="lk red xb" data-rx="${i}" aria-label="Take out ${esc(p.name)}">×</button></div>`).join('')
-      + `<div style="margin-top:6px">Whole batch: ${fmt(tot('cal'))} cal · ${fmt1(tot('pro'))} g protein</div><div id="rsv">${sv > 0 ? `One serving: ${fmt(tot('cal') / sv)} cal · ${fmt1(tot('pro') / sv)} g protein` : ''}</div>` : `<span style="font-weight:400">${ed ? 'This food was saved without its ingredients. Search below to add them, and the numbers will be worked out from them.' : 'Nothing yet. Search below to add the first ingredient.'}</span>`}</div>
+      + `<div style="margin-top:6px">Whole batch: ${fmt(tot('cal'))} cal · ${fmt1(tot('pro'))} g protein</div><div id="rsv">${esc(servLine(tot('cal'), tot('pro'), sv))}</div>` : `<span style="font-weight:400">${ed ? 'This food was saved without its ingredients. Search below to add them, and the numbers will be worked out from them.' : 'Nothing yet. Search below to add the first ingredient.'}</span>`}</div>
     ${(r.todo || []).length ? `<div class="sum todo" style="display:block;border:1.5px dashed var(--cal)"><b>Still to add</b><span class="note" style="display:block;margin:2px 0 4px">Not in the total yet.</span>${r.todo.map((x, i) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:400"><span>${esc(x.line)}</span><span style="display:flex;gap:4px;flex:none"><button class="lk" data-tfind="${i}" style="min-height:44px;padding:0 8px">Find it</button><button class="lk red xb" data-tx="${i}" aria-label="Take ${esc(x.line)} off the list">×</button></span></div>`).join('')}</div>` : ''}
     <div class="srch">${icon.srch}<input id="rq" type="search" placeholder="Search an ingredient, like chicken or carrots" autocomplete="off" aria-label="Search for an ingredient"></div>
     <div id="rres"></div>
@@ -3234,13 +3268,22 @@ function recipeSheet(name) {
     sh.querySelectorAll('[data-tx]').forEach(b => b.onclick = () => { keep(); r.todo.splice(+b.dataset.tx, 1); r.todoAt = null; save(); recipeSheet(); });
     sh.querySelectorAll('[data-tfind]').forEach(b => b.onclick = () => { const i = +b.dataset.tfind; r.todoAt = i; const q = $('#rq', sh); q.value = r.todo[i].name; draw(); q.focus(); });
     $('#rn', sh).oninput = keep;
-    $('#rs', sh).oninput = () => { keep(); const n = num(r.servings), el = $('#rsv', sh); if (el) el.textContent = n > 0 && r.items.length ? `One serving: ${fmt(tot('cal') / n)} cal · ${fmt1(tot('pro') / n)} g protein` : ''; };
+    $('#rs', sh).oninput = () => { keep(); const n = num(r.servings), el = $('#rsv', sh); if (el) el.textContent = r.items.length ? servLine(tot('cal'), tot('pro'), n) : ''; r.servOk = false; const bb = $('#rbig', sh); if (bb) bb.remove(); };
     const rc = $('#rclear', sh); if (rc) rc.onclick = () => { recipeDraft = null; recipeSheet(); };
     const rcn = $('#rcancel', sh); if (rcn) rcn.onclick = () => { recipeDraft = null; closeSheet(); };
     $('#rsave', sh).onclick = () => { keep(); const n = num(r.servings), er = $('#rerr', sh);
       if (!r.name.trim()) return er.textContent = 'Give it a name.';
       if (!r.items.length) return er.textContent = 'Add at least one ingredient.';
       if (!(n > 0)) return er.textContent = 'Say how many servings it makes, like 4.';
+      // L1: a whole dish entered as 1 or 2 servings, or one serving bigger than a big dinner, gets one gentle check
+      const per = tot('cal') / n;
+      if (!r.servOk && ((n <= 2 && tot('cal') > 1500) || per > 1200)) { const old = $('#rbig', sh); if (old) old.remove();
+        const box = document.createElement('div'); box.className = 'bigbox'; box.id = 'rbig'; box.setAttribute('role', 'alert');
+        box.innerHTML = `<b>Does this look right?</b><span>The whole batch is ${fmt(tot('cal'))} cal, so one serving (${esc(oneOf(n))}) would be ${fmt(per)} cal. A casserole or a 9×13 pan is often cut into 8 to 12 pieces (a rough guide). How many servings would you get from it?</span><span class="sbb"><button type="button" class="bby">It's right, go on</button><button type="button" class="bbn">Change the servings</button></span>`;
+        $('#rsave', sh).before(box); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        box.querySelector('.bby').onclick = () => { r.servOk = true; box.remove(); $('#rsave', sh).click(); };
+        box.querySelector('.bbn').onclick = () => { box.remove(); const i = $('#rs', sh); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true }); i.select(); };
+        return; }
       if ((r.todo || []).length && !r.todoWarned) { r.todoWarned = true; return er.textContent = `Still to add: ${r.todo.map(x => x.line).join(', ')}. It's not in the total. Tap Next again to save without it.`; }
       const x = { name: r.name.trim().slice(0, 80), serving: '1 serving', cal: tot('cal') / n, pro: tot('pro') / n, per: n, group: 'Meals', est: r.items.some(p => p.est), recipe: { servings: n, items: r.items },
         source: `Recipe added up from: ${r.items.map(p => p.portion + ' ' + p.name).join(', ')}. Makes ${n} servings.` };
